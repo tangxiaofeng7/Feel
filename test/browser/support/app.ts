@@ -190,6 +190,8 @@ export class App {
  * 在网页里改为输出错误，于是任何一个测试遇到都会失败。
  */
 function reportInvalidStyles(): void {
+  // 无效的值不会改变原来的样式，要在空白的元素上试一次才看得出来。
+  const probe = document.createElement('div').style as unknown as Record<string, unknown>;
   const { get } = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'style')!;
   Object.defineProperty(HTMLElement.prototype, 'style', {
     get(this: HTMLElement) {
@@ -200,7 +202,9 @@ function reportInvalidStyles(): void {
         },
         set: (style, key: string, value: unknown) => {
           style[key] = value;
-          if (value !== '' && style[key] === '') console.error(`无效的样式 ${key}: ${String(value)}`);
+          probe[key] = '';
+          probe[key] = value;
+          if (value !== '' && probe[key] === '') console.error(`无效的样式 ${key}: ${String(value)}`);
           return true;
         },
       });
