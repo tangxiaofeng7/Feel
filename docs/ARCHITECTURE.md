@@ -79,7 +79,7 @@ FileStore（src/data/files.ts）
 | `Asset` | 物品与心愿。心愿是 `status = wishlist` 的物品，转为正式资产时只改状态和购入日期 |
 | `Category` | 分类。删除时物品变为未分类 |
 | `Expense` | 附加费用，随物品删除 |
-| `UsageRecord` | 使用记录，随物品删除 |
+| `UsageEntry` | 使用记录，随物品删除 |
 | `AppSettings` | 用户偏好 |
 
 附加费用合计和使用次数由明细实时求和，不单独存储，避免两处数据不一致。

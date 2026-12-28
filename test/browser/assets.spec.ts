@@ -8,6 +8,13 @@ test.describe('首次使用', () => {
     expect([...shell.files.keys()]).toEqual([]);
   });
 
+  test('从首页导入示例，四件物品都标明是示例', async ({ app }) => {
+    await app.button('导入示例数据').click();
+    await expect(app.tiles).toHaveText([
+      /相机.*示例.*¥7,499\.00.*10 次/, /iPhone.*示例.*¥7,999\.00/, /MacBook Air.*示例.*¥10,499\.00/, /汽车.*示例.*¥245,000\.00/,
+    ]);
+  });
+
   test('示例数据可以导入，也可以一次删除，不影响自己的物品', async ({ app }) => {
     await app.add({ 名称: '自己的椅子', 购入价格: '1200' });
     await app.goTo('backup');
@@ -32,8 +39,10 @@ test.describe('新增和编辑', () => {
     await app.goTo('new');
     await app.save();
     await expect(issues).toHaveText(['请填写物品名称', '请输入有效的价格，可以是 0']);
-    await app.fill({ 名称: '测试', 购入价格: '-5' });
-    await expect(issues).toHaveText(['请输入有效的价格，可以是 0']);
+    for (const price of ['abc', '-5']) {
+      await app.fill({ 名称: '测试', 购入价格: price });
+      await expect(issues, price).toHaveText(['请输入有效的价格，可以是 0']);
+    }
     await app.fill({ 购入价格: '100', 购入日期: '2026-12-29' });
     await expect(issues).toHaveText(['购入日期不能晚于今天，还没买的可以放进心愿']);
     await app.fill({ 购入日期: '2026-12-10', 状态: '已退役', 退役日期: '2026-12-01' });
@@ -169,6 +178,7 @@ test.describe('状态变化', () => {
   test('可以立刻永久删除', async ({ app }) => {
     await app.chooseFromMenu('删除');
     await app.button('移到回收站').click();
+    await expect(app.content).toContainText('还没有物品');
     await app.goTo('trash');
     await app.button('永久删除').click();
     await app.sheet.getByRole('button', { name: '永久删除' }).click();
