@@ -10,7 +10,7 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** 让系统相机把照片写进 App 的缓存目录。只开放这一个文件，网页读取后会删除。 */
+/** 让系统相机把照片写进 App 的缓存目录。只开放这一个文件，下次启动时删除。 */
 public final class CaptureProvider extends ContentProvider {
     static final Uri PHOTO = Uri.parse("content://cn.txf7.feel.capture/photo.jpg");
 

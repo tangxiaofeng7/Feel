@@ -2,6 +2,7 @@ package cn.txf7.feel;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
@@ -10,9 +11,11 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -35,6 +38,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     private FrameLayout container;
     private WebView webView;
     private HostBridge bridge;
+    private PickedFiles pickedFiles;
     private ValueCallback<Uri[]> fileRequest;
     private PendingExport pendingExport;
 
@@ -52,6 +56,8 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         CaptureProvider.photoFile(this).delete();
+        pickedFiles = new PickedFiles(new File(getCacheDir(), "picked"));
+        pickedFiles.clear();
         container = new FrameLayout(this);
         container.setOnApplyWindowInsetsListener((view, insets) -> avoidSystemBars(insets));
         setContentView(container);
@@ -199,7 +205,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         Uri chosen = result == RESULT_OK && data != null ? data.getData() : null;
-        if (request == PICK_FILE) finishFileRequest(chosen);
+        if (request == PICK_FILE) receivePickedFile(chosen);
         if (request == TAKE_PHOTO) finishFileRequest(result == RESULT_OK ? CaptureProvider.PHOTO : null);
         if (request == SAVE_FILE) finishExport(chosen);
     }
@@ -210,6 +216,34 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
             return true;
         } catch (ActivityNotFoundException | SecurityException error) {
             return false;
+        }
+    }
+
+    /** 在后台复制，网盘里的文件可能要下载一会儿。 */
+    private void receivePickedFile(Uri source) {
+        ValueCallback<Uri[]> request = fileRequest;
+        if (request == null || source == null) {
+            finishFileRequest(null);
+            return;
+        }
+        new Thread(() -> {
+            Uri file = copyOf(source);
+            runOnUiThread(() -> {
+                // 复制期间用户可能又打开了一次选图界面，迟到的结果不能交给新的那次。
+                if (fileRequest == request) finishFileRequest(file);
+            });
+        }).start();
+    }
+
+    /** 复制不了时返回原来的地址，由网页提示无法读取。 */
+    private Uri copyOf(Uri source) {
+        try {
+            ContentResolver resolver = getContentResolver();
+            String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(source));
+            return Uri.fromFile(pickedFiles.copy(resolver.openInputStream(source), extension));
+        } catch (IOException | RuntimeException error) {
+            Log.w("Feel", "Could not copy the chosen file", error);
+            return source;
         }
     }
 

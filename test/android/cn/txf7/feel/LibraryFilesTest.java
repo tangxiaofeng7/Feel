@@ -1,20 +1,18 @@
 package cn.txf7.feel;
 
+import static cn.txf7.feel.Checks.expect;
+import static cn.txf7.feel.Checks.expectFailure;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Objects;
 
 /** 检查安卓外壳的文件读写。直接在电脑的 Java 上运行，不需要手机；npm run android 会在打包前执行。参数是一个还不存在的目录。 */
 public final class LibraryFilesTest {
     private static final String NAME = "library.json";
-
-    private interface Action {
-        void run() throws IOException;
-    }
 
     public static void main(String[] arguments) throws IOException {
         Path folder = Path.of(arguments[0]);
@@ -60,18 +58,5 @@ public final class LibraryFilesTest {
         files.remove(NAME);
         expect("删除后读不到，重复删除不报错", null, files.read(NAME));
         System.out.println("文件读写检查通过");
-    }
-
-    private static void expect(String label, Object expected, Object actual) {
-        if (!Objects.equals(expected, actual)) throw new AssertionError(label + "：预期 " + expected + "，得到 " + actual);
-    }
-
-    private static void expectFailure(String label, Action action) {
-        try {
-            action.run();
-        } catch (IOException expected) {
-            return;
-        }
-        throw new AssertionError(label);
     }
 }
