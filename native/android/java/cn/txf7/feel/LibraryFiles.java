@@ -37,11 +37,17 @@ final class LibraryFiles {
         File file = fileNamed(name);
         Files.createDirectories(directory.toPath());
         File temporary = new File(directory, name + TEMPORARY_SUFFIX);
-        try (FileOutputStream output = new FileOutputStream(temporary)) {
-            output.write(text.getBytes(StandardCharsets.UTF_8));
-            output.getFD().sync();
+        try {
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                output.write(text.getBytes(StandardCharsets.UTF_8));
+                output.getFD().sync();
+            }
+            Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException error) {
+            // 没写完的文件占着空间，会让更小的保存也失败。
+            temporary.delete();
+            throw error;
         }
-        Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE);
     }
 
     List<String> list() throws IOException {

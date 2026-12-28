@@ -36,11 +36,16 @@ public final class LibraryFilesTest {
         Files.createDirectory(folder.resolve(NAME + ".writing"));
         expectFailure("先写临时文件，再替换原文件", () -> files.write(NAME, "第三次"));
         expect("写入失败时原来的内容不变", "第二次 🎧\n", files.read(NAME));
-        Files.delete(folder.resolve(NAME + ".writing"));
+        Files.deleteIfExists(folder.resolve(NAME + ".writing"));
 
         // 同名的目录无法当作文件读取，用来代表各种读取错误。
         Files.createDirectory(folder.resolve("damaged.json"));
         expectFailure("读取失败必须报错，不能当作没有数据", () -> files.read("damaged.json"));
+
+        // 目录不能被替换，用来代表临时文件已经写了内容之后的各种错误，例如空间不足。
+        expectFailure("替换不了原文件必须报错", () -> files.write("damaged.json", "x"));
+        expect("写入失败时删掉临时文件，否则占着空间，更小的保存也会失败",
+                false, Files.exists(folder.resolve("damaged.json.writing")));
 
         // 数据目录的位置上是一个普通文件。Windows 会把这种情况也报告为“不存在”，因此只在与安卓相同的系统上检查。
         if (File.separatorChar == '/') {
