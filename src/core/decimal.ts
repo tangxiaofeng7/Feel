@@ -5,6 +5,8 @@ export class Decimal {
   static readonly zero = new Decimal(0n, 0);
   static readonly one = new Decimal(1n, 0);
 
+  /** 能解析的最大长度。真实金额远没有这么长，过长的数字只会拖慢计算。 */
+  private static readonly maxLength = 40;
   /** 除不尽时保留的小数位，远高于展示精度。 */
   private static readonly divisionScale = 20;
 
@@ -27,7 +29,7 @@ export class Decimal {
 
   /** 严格解析 `-?\d+(\.\d+)?`，拒绝指数、千位分隔符和其他多余字符。 */
   static parse(text: string): Decimal | null {
-    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+    const match = text.length <= Decimal.maxLength && /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
     if (!match) return null;
     const fraction = match[3] ?? '';
     const units = BigInt(`${match[2]}${fraction}`);

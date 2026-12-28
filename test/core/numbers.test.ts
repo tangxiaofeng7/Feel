@@ -100,7 +100,7 @@ test('小数：除法与取整', () => {
 });
 
 test('小数：严格解析', () => {
-  for (const text of ['12abc', '', '-', '1.', '.1', '1,000', '+1', 'NaN', '1e3']) {
+  for (const text of ['12abc', '', '-', '1.', '.1', '1,000', '+1', 'NaN', '1e3', `0.${'1'.repeat(100)}`]) {
     assert.equal(Decimal.parse(text), null, text);
   }
 });

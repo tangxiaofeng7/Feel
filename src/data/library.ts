@@ -1,4 +1,4 @@
-import { planMerge, validate, type BackupDocument } from '../core/backup.ts';
+import { planMerge, type BackupDocument } from '../core/backup.ts';
 import type { Day } from '../core/day.ts';
 import type { Decimal } from '../core/decimal.ts';
 import {
@@ -7,6 +7,7 @@ import {
 import { moved, type Step } from '../core/order.ts';
 import { compareText } from '../core/portfolio.ts';
 import { customOrder } from '../core/query.ts';
+import { INTEGER_LIMIT } from '../core/reader.ts';
 import type { AppSettings } from '../core/settings.ts';
 import type { FileStore } from './files.ts';
 import { dropDanglingReferences, emptyLibrary, saveLibrary, type LibraryState } from './library-file.ts';
@@ -194,7 +195,7 @@ export class Library {
     return this.commit((state) => ({
       ...state,
       categories: id === null
-        ? [...state.categories, { id: newId(), sortOrder: nextSortOrder(state.categories), presetKey: null, ...fields }]
+        ? numbered([...state.categories, { id: newId(), sortOrder: 0, presetKey: null, ...fields }])
         : replaceItem(state.categories, id, (category) => ({ ...category, ...fields })),
     }));
   }
@@ -213,8 +214,7 @@ export class Library {
   moveCategory(id: string, step: Step): Promise<void> {
     return this.commit((state) => ({
       ...state,
-      categories: moved(state.categories, (category) => category.id === id, step)
-        .map((category, sortOrder) => ({ ...category, sortOrder })),
+      categories: numbered(moved(state.categories, (category) => category.id === id, step)),
     }));
   }
 
@@ -288,13 +288,10 @@ export class Library {
       const incoming = document.assets.filter((asset) => !plan.skipped.has(asset.id));
       const written = new Set(incoming.map((asset) => asset.id));
       const knownCategories = new Set(state.categories.map((category) => category.id));
-      const firstOrder = nextSortOrder(state.categories);
-      const addedCategories = document.categories
-        .filter((category) => !knownCategories.has(category.id))
-        .map((category, index) => ({ ...category, sortOrder: firstOrder + index }));
+      const addedCategories = document.categories.filter((category) => !knownCategories.has(category.id));
       return this.withImages({
         ...state,
-        categories: [...state.categories, ...addedCategories],
+        categories: numbered([...state.categories, ...addedCategories]),
         assets: [...state.assets.filter((asset) => !written.has(asset.id)), ...incoming],
         images: new Map([...state.images].filter(([id]) => !written.has(id))),
       }, { ...document, assets: incoming });
@@ -319,8 +316,6 @@ export class Library {
     return this.enqueue(async () => {
       const previous = this.current;
       const next = dropDanglingReferences(await change(previous));
-      // 读取时会做同样的检查。不合格的内容一旦写入，下次就打不开了。
-      validate(next);
       await saveLibrary(this.files, keepsPrevious ? previous : next, next);
       this.current = next;
       for (const listener of this.listeners) listener();
@@ -384,11 +379,12 @@ function replaceAsset(state: LibraryState, id: string, change: (asset: Asset) =>
 
 /** 排在自定义排序最前面的位置。 */
 function firstWeight(assets: readonly Asset[]): number {
-  return Math.min(0, ...assets.map((asset) => asset.sortWeight)) - 1;
+  return Math.max(Math.min(0, ...assets.map((asset) => asset.sortWeight)) - 1, -INTEGER_LIMIT);
 }
 
-function nextSortOrder(categories: readonly Category[]): number {
-  return Math.max(-1, ...categories.map((category) => category.sortOrder)) + 1;
+/** 分类的排序值就是它在列表中的位置。 */
+function numbered(categories: readonly Category[]): Category[] {
+  return categories.map((category, sortOrder) => ({ ...category, sortOrder }));
 }
 
 /** 按 Base64 开头几个字符识别图片格式。 */

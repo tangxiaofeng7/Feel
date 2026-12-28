@@ -6,6 +6,7 @@ import {
 } from '../../src/core/models.ts';
 import { customOrder } from '../../src/core/query.ts';
 import type { HomeModule } from '../../src/core/enums.ts';
+import { INTEGER_LIMIT } from '../../src/core/reader.ts';
 import { MemoryFileStore } from '../../src/data/files.ts';
 import {
   DAMAGED_FILE, emptyLibrary, encodeLibrary, LIBRARY_FILE, loadLibrary, NewerLibraryError, PREVIOUS_FILE,
@@ -333,6 +334,27 @@ test('已保存的数据里默认分类不存在时，读取后改为未分类',
   const state = emptyLibrary();
   files.files.set(LIBRARY_FILE, encodeLibrary({ ...state, settings: { ...state.settings, defaultCategoryID: newId() } }));
   assert.equal((await reopen()).settings.defaultCategoryID, null);
+});
+
+test('保存前先读一遍，读不回来的内容不会写入', async () => {
+  await library.create(richAsset());
+  const before = library.state;
+  // 换算成 UTC 后是公元 10000 年，toISOString() 得到的格式无法再读取。
+  const usage = [createUsage({ day: today, createdAt: '+010000-01-01T00:00:00.000Z' })];
+  await assert.rejects(library.update(only().id, (asset) => ({ ...asset, usage })));
+  assert.equal(library.state, before);
+  assert.deepEqual(await reopen(), before);
+});
+
+test('备份里的排序值再极端，之后也能继续新增物品和分类', async () => {
+  const extreme = { ...await library.makeBackup(), assets: [makeAsset('极端', { sortWeight: -INTEGER_LIMIT })] };
+  const categories = extreme.categories.map((category) => ({ ...category, sortOrder: INTEGER_LIMIT }));
+  await library.replaceAll(decodeBackup(encodeBackup({ ...extreme, categories })));
+  await library.create(makeAsset('新物品'));
+  await library.saveCategory(null, instrument);
+  const { assets, categories: saved } = await reopen();
+  assert.deepEqual(customOrder(assets).map((asset) => asset.name).toSorted(), ['新物品', '极端'].toSorted());
+  assert.equal(saved.at(-1)?.name, '乐器');
 });
 
 test('会让数据无法读取的操作被拒绝，已有数据不变', async () => {

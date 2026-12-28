@@ -4,6 +4,9 @@ import { Decimal } from './decimal.ts';
 /** 备份内容不符合格式。 */
 export class FormatError extends Error {}
 
+/** 整数的上限。排序值会在原有基础上加减，留出余地才不会超出能准确表示的范围。 */
+export const INTEGER_LIMIT = 1_000_000_000_000;
+
 const UUID = /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/;
 
 /** 不是合法 UUID 时返回 null。ID 会用作图片文件名的一部分，因此必须严格校验。 */
@@ -41,7 +44,8 @@ export class JsonReader {
 
   int(key: string): number {
     const value = this.json[key];
-    return typeof value === 'number' && Number.isSafeInteger(value) ? value : this.fail(key);
+    const isValid = typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= INTEGER_LIMIT;
+    return isValid ? value : this.fail(key);
   }
 
   id(key: string): string {
@@ -57,7 +61,9 @@ export class JsonReader {
     const text = this.text(key);
     const isComplete = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/.test(text);
     const time = isComplete ? Date.parse(text) : NaN;
-    return Number.isNaN(time) ? this.fail(key) : new Date(time).toISOString();
+    const result = Number.isNaN(time) ? '' : new Date(time).toISOString();
+    // 换算时区后可能到了公元 10000 年，那时的写法不同，保存后就读不回来了。
+    return /^\d{4}-/.test(result) ? result : this.fail(key);
   }
 
   /** 金额以字符串保存；同时兼容手写的数字。 */

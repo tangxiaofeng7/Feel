@@ -86,6 +86,9 @@ export async function loadLibrary(files: FileStore): Promise<LoadedLibrary> {
 
 /** 先留存上一次的内容，再替换主文件。 */
 export async function saveLibrary(files: FileStore, previous: LibraryState, next: LibraryState): Promise<void> {
+  const text = encodeLibrary(next);
+  // 写入之前先读一遍。读不回来的内容一旦写入，下次就打不开了，宁可让这次操作失败。
+  decodeLibrary(text);
   await files.write(PREVIOUS_FILE, encodeLibrary(previous));
-  await files.write(LIBRARY_FILE, encodeLibrary(next));
+  await files.write(LIBRARY_FILE, text);
 }

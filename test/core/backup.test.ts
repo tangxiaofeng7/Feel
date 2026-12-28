@@ -63,6 +63,18 @@ test('拒绝不一致或无效的内容', () => {
   failsWith('unreadable', withSimple({ purchaseDay: '2023-02-29' as Asset['purchaseDay'] }));
 });
 
+test('拒绝导入后无法保存或拖慢计算的极端内容', () => {
+  const text = encodeBackup(backup);
+  const withText = (from: string, to: string) => {
+    assert.ok(text.includes(from), from);
+    return text.replace(from, to);
+  };
+  // 换算成 UTC 后超过公元 9999 年。
+  failsWith('unreadable', withText('"exportedAt": "2024-05-01T00:00:00.000Z"', '"exportedAt": "9999-12-31T23:59:59-12:00"'));
+  failsWith('unreadable', withText('"sortWeight": -3', '"sortWeight": -9007199254740991'));
+  failsWith('unreadable', withText('"purchasePrice": "7499.99"', `"purchasePrice": "0.${'1'.repeat(1_000_000)}"`));
+});
+
 test('设置容忍缺失和未知取值', () => {
   const settings = readSettings({
     theme: 'sepia', layout: 'list', homeModules: [{ module: 'statusBar', isVisible: false }, null, { module: 'x' }],
