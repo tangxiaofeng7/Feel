@@ -1,3 +1,4 @@
+import { util } from '@kit.ArkTS';
 import { fileIo } from '@kit.CoreFileKit';
 
 const VALID_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/;
@@ -22,8 +23,14 @@ export class LibraryFiles {
   async write(name: string, text: string): Promise<void> {
     const path = this.pathOf(name);
     const temporary = path + TEMPORARY_SUFFIX;
-    await writeText(temporary, text);
-    await fileIo.rename(temporary, path);
+    try {
+      await writeText(temporary, text);
+      await fileIo.rename(temporary, path);
+    } catch (error) {
+      // 没写完的文件占着空间，会让更小的保存也失败。
+      await fileIo.unlink(temporary).catch(() => {});
+      throw error as Error;
+    }
   }
 
   async list(): Promise<string[]> {
@@ -46,10 +53,13 @@ export class LibraryFiles {
 
 /** 覆盖写入整个文件，并确认已写到存储。 */
 export async function writeText(path: string, text: string): Promise<void> {
+  const bytes = new util.TextEncoder().encodeInto(text);
   const mode = fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC;
   const file = await fileIo.open(path, mode);
   try {
-    await fileIo.write(file.fd, text);
+    const written = await fileIo.write(file.fd, bytes.buffer, { length: bytes.length });
+    // 空间不足时可能只写进一部分，系统不会报错。
+    if (written < bytes.length) throw new Error('Not enough storage');
     await fileIo.fsync(file.fd);
   } finally {
     await fileIo.close(file);
