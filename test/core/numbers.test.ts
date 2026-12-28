@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, dayFromNumber, dayNumber, dayOf, daysBetween, parseDay } from '../../src/core/day.ts';
 import { Decimal } from '../../src/core/decimal.ts';
-import { editableAmount, MoneyFormatter, numberStyleOf, parseAmount } from '../../src/core/money.ts';
+import { editableAmount, isAmount, MoneyFormatter, numberStyleOf, parseAmount } from '../../src/core/money.ts';
 import { day, dec } from './support.ts';
 
 test('日期：拒绝不存在的日期', () => {
@@ -100,9 +100,15 @@ test('小数：除法与取整', () => {
 });
 
 test('小数：严格解析', () => {
-  for (const text of ['12abc', '', '-', '1.', '.1', '1,000', '+1', 'NaN', '1e3', `0.${'1'.repeat(100)}`]) {
+  for (const text of ['12abc', '', '-', '1.', '.1', '1,000', '+1', 'NaN', '1e3', `0.${'1'.repeat(100)}x`]) {
     assert.equal(Decimal.parse(text), null, text);
   }
+});
+
+test('小数：过长时舍去末尾，不进位', () => {
+  assert.equal(dec(`-0.${'9'.repeat(100)}`).toString(), `-0.${'9'.repeat(20)}`);
+  // 进位会让允许的金额变成上限，也就是无效的金额。
+  assert.ok(isAmount(dec(`999999999999.${'9'.repeat(100)}`)));
 });
 
 test('金额：展示格式', () => {

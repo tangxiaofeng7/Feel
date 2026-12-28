@@ -1,0 +1,145 @@
+{
+  "format": "feel.library",
+  "version": 1,
+  "settings": {
+    "theme": "dark",
+    "accent": "neonGreen",
+    "layout": "grid",
+    "cardStyle": "sticker",
+    "density": "comfortable",
+    "currencyCode": "CNY",
+    "fractionDigits": 2,
+    "dayCounting": "inclusive",
+    "totalScope": "activeOnly",
+    "valueBasis": "preferValuation",
+    "homeModules": [
+      {
+        "module": "totals",
+        "isVisible": true
+      },
+      {
+        "module": "statusBar",
+        "isVisible": true
+      },
+      {
+        "module": "perUse",
+        "isVisible": true
+      },
+      {
+        "module": "categories",
+        "isVisible": true
+      }
+    ],
+    "defaultSort": "purchaseDate",
+    "sortAscending": false,
+    "defaultCategoryID": null,
+    "showsRetired": true,
+    "showsSold": true
+  },
+  "categories": [
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000001",
+      "name": "",
+      "symbol": "constructor",
+      "colorHex": "xyz",
+      "sortOrder": 9007199254740991,
+      "presetKey": "__proto__"
+    },
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000007",
+      "name": "新分类",
+      "symbol": "tag",
+      "colorHex": "4DA3FF",
+      "sortOrder": 9007199254740992,
+      "presetKey": null
+    }
+  ],
+  "assets": [
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000002",
+      "name": "名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 ",
+      "categoryID": "ABCDEF00-0000-4000-8000-000000000001",
+      "tags": [
+        "",
+        "重复",
+        "重复",
+        "名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 "
+      ],
+      "note": "名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 ",
+      "purchasePrice": "999999999999.999999999999999999999999999999999999999999999999999999999999",
+      "purchaseDay": "0001-01-01",
+      "currentValuation": "0.000000000000000000019999999999999999999999999999999999999999",
+      "status": "sold",
+      "retiredDay": "0001-01-01",
+      "soldDay": "9999-12-31",
+      "soldPrice": "0",
+      "costMode": "perDistance",
+      "initialUsageCount": 1000000,
+      "currentMileage": "0.333333333333333333333333333333333333333333333333333333333333",
+      "targetUnitCost": "0.000000000000000000019999999999999999999999999999999999999999",
+      "expectedYears": "999999999999.999999999999999999999999999999999999999999999999999999999999",
+      "expenses": [
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000003",
+          "amount": "0.666666666666666666666666666666666666666666666666666666666666",
+          "day": "9999-12-31",
+          "kind": "other",
+          "note": "名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 ",
+          "isIncludedInCost": true
+        }
+      ],
+      "usage": [
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000004",
+          "day": "0001-01-01",
+          "count": 0,
+          "note": "名称\"\\\n\t<b>&amp;</b> مرحبا é 👨‍👩‍👧‍👦 ",
+          "createdAt": "0000-01-01T00:00:00.000Z"
+        },
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000005",
+          "day": "9999-12-31",
+          "count": 1000000,
+          "note": "",
+          "createdAt": "9999-12-31T23:59:59.999Z"
+        }
+      ],
+      "isPinned": true,
+      "isArchived": true,
+      "isSample": true,
+      "sortWeight": -9007199254740991,
+      "createdAt": "0000-01-01T00:00:00.000Z",
+      "updatedAt": "9999-12-31T23:59:59.999Z",
+      "deletedAt": "9999-12-31T23:59:59.999Z"
+    },
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000006",
+      "categoryID": null,
+      "tags": [],
+      "note": "",
+      "currentValuation": null,
+      "status": "active",
+      "retiredDay": null,
+      "soldDay": null,
+      "soldPrice": null,
+      "costMode": "perDay",
+      "initialUsageCount": 0,
+      "currentMileage": null,
+      "targetUnitCost": null,
+      "expectedYears": null,
+      "expenses": [],
+      "usage": [],
+      "isPinned": false,
+      "isArchived": false,
+      "isSample": false,
+      "sortWeight": -9007199254740992,
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z",
+      "deletedAt": null,
+      "name": "导入后新增",
+      "purchasePrice": "1",
+      "purchaseDay": "2024-01-01"
+    }
+  ],
+  "images": {}
+}

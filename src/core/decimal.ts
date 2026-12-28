@@ -5,10 +5,8 @@ export class Decimal {
   static readonly zero = new Decimal(0n, 0);
   static readonly one = new Decimal(1n, 0);
 
-  /** 能解析的最大长度。真实金额远没有这么长，过长的数字只会拖慢计算。 */
-  private static readonly maxLength = 40;
-  /** 除不尽时保留的小数位，远高于展示精度。 */
-  private static readonly divisionScale = 20;
+  /** 解析和除不尽时最多保留的小数位，远高于展示精度，再长只会拖慢计算。 */
+  private static readonly maxScale = 20;
 
   private readonly units: bigint;
   private readonly scale: number;
@@ -27,11 +25,14 @@ export class Decimal {
     return new Decimal(BigInt(value), 0);
   }
 
-  /** 严格解析 `-?\d+(\.\d+)?`，拒绝指数、千位分隔符和其他多余字符。 */
+  /**
+   * 严格解析 `-?\d+(\.\d+)?`，拒绝指数、千位分隔符和其他多余字符。
+   * 过长的小数舍去末尾，不当作错误：旧版本保存过这样的金额，报错会让用户的数据打不开。
+   */
   static parse(text: string): Decimal | null {
-    const match = text.length <= Decimal.maxLength && /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
+    const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(text);
     if (!match) return null;
-    const fraction = match[3] ?? '';
+    const fraction = (match[3] ?? '').slice(0, Decimal.maxScale);
     const units = BigInt(`${match[2]}${fraction}`);
     return new Decimal(match[1] ? -units : units, fraction.length);
   }
@@ -51,7 +52,7 @@ export class Decimal {
 
   /** 除不尽时四舍五入到 20 位小数。除数不能为 0。 */
   dividedBy(other: Decimal): Decimal {
-    const scale = Decimal.divisionScale;
+    const scale = Decimal.maxScale;
     const numerator = this.units * 10n ** BigInt(scale + other.scale);
     const denominator = other.units * 10n ** BigInt(this.scale);
     return new Decimal(divideRounding(numerator, denominator), scale);

@@ -6,7 +6,6 @@ import {
 } from '../../src/core/models.ts';
 import { customOrder } from '../../src/core/query.ts';
 import type { HomeModule } from '../../src/core/enums.ts';
-import { INTEGER_LIMIT } from '../../src/core/reader.ts';
 import { MemoryFileStore } from '../../src/data/files.ts';
 import {
   DAMAGED_FILE, emptyLibrary, encodeLibrary, LIBRARY_FILE, loadLibrary, NewerLibraryError, PREVIOUS_FILE,
@@ -347,8 +346,8 @@ test('保存前先读一遍，读不回来的内容不会写入', async () => {
 });
 
 test('备份里的排序值再极端，之后也能继续新增物品和分类', async () => {
-  const extreme = { ...await library.makeBackup(), assets: [makeAsset('极端', { sortWeight: -INTEGER_LIMIT })] };
-  const categories = extreme.categories.map((category) => ({ ...category, sortOrder: INTEGER_LIMIT }));
+  const extreme = { ...await library.makeBackup(), assets: [makeAsset('极端', { sortWeight: -Number.MAX_SAFE_INTEGER })] };
+  const categories = extreme.categories.map((category) => ({ ...category, sortOrder: Number.MAX_SAFE_INTEGER }));
   await library.replaceAll(decodeBackup(encodeBackup({ ...extreme, categories })));
   await library.create(makeAsset('新物品'));
   await library.saveCategory(null, instrument);

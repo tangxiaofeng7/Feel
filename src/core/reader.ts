@@ -42,10 +42,11 @@ export class JsonReader {
     return typeof value === 'boolean' ? value : this.fail(key);
   }
 
+  /** 超出上限时夹到上限，不当作错误：旧版本保存过这样的排序值，报错会让用户的数据打不开。 */
   int(key: string): number {
     const value = this.json[key];
-    const isValid = typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= INTEGER_LIMIT;
-    return isValid ? value : this.fail(key);
+    if (typeof value !== 'number' || !Number.isInteger(value)) return this.fail(key);
+    return Math.max(-INTEGER_LIMIT, Math.min(value, INTEGER_LIMIT));
   }
 
   id(key: string): string {
