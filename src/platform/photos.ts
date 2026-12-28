@@ -3,11 +3,14 @@ import { addStickerOutline, hasTransparency, removePlainBackground, type Pixels 
 
 const MAX_SIZE = 1200;
 
-export async function loadPhoto(url: string): Promise<HTMLImageElement> {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  return image;
+/** 不能用 decode()：它把整张图解码到缓存，放不下就报错。画到画布时才解码，没有这个限制。 */
+export function loadPhoto(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('The image could not be loaded'));
+    image.src = url;
+  });
 }
 
 /** 统一方向、缩小尺寸，并通过重新编码去掉 EXIF（包含拍摄位置）。 */

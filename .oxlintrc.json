@@ -39,6 +39,10 @@
             { "name": "preact/compat", "message": "它会改变全局行为，例如把 onChange 当作 onInput。请用 preact 和 preact/hooks。" }
           ]
         }],
+        "no-restricted-properties": ["error", {
+          "property": "decode",
+          "message": "解码结果超出缓存预算时会报错，安卓上五千万像素的照片因此无法选用。请等图片的 load 事件，见 src/platform/photos.ts。"
+        }],
         "no-restricted-globals": ["error", {
           "checkGlobalObject": true,
           "globals": [
