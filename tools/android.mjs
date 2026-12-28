@@ -53,6 +53,14 @@ run(tool('aapt2'), [
   join(work, 'resources.zip'),
 ]);
 
+console.log('检查文件读写…');
+const tests = join(work, 'test-classes');
+run(java('javac'), [
+  '-encoding', 'UTF-8', '-d', tests,
+  join(source, 'java/cn/txf7/feel/LibraryFiles.java'), ...await filesUnder(join(root, 'test/android')),
+]);
+run(java('java'), ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', tests, 'cn.txf7.feel.LibraryFilesTest']);
+
 console.log('编译 Java…');
 run(java('javac'), [
   '--release', '11', '-encoding', 'UTF-8', '-Xlint:all,-options,-deprecation,-serial', '-Werror',

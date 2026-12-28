@@ -1,12 +1,12 @@
 package cn.txf7.feel;
 
-import android.content.Context;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -18,15 +18,18 @@ final class LibraryFiles {
 
     private final File directory;
 
-    LibraryFiles(Context context) {
-        directory = new File(context.getFilesDir(), "library");
+    LibraryFiles(File directory) {
+        this.directory = directory;
     }
 
     /** 文件不存在时返回 null。其他读取错误会抛出，不能当作“没有数据”。 */
     String read(String name) throws IOException {
-        File file = fileNamed(name);
-        if (!file.exists()) return null;
-        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        // 不能先用 File.exists() 判断：它在无法访问时也返回 false。
+        try {
+            return new String(Files.readAllBytes(fileNamed(name).toPath()), StandardCharsets.UTF_8);
+        } catch (NoSuchFileException missing) {
+            return null;
+        }
     }
 
     /** 先完整写入临时文件再改名，中途断电也不会损坏原文件。 */
@@ -38,7 +41,7 @@ final class LibraryFiles {
             output.write(text.getBytes(StandardCharsets.UTF_8));
             output.getFD().sync();
         }
-        if (!temporary.renameTo(file)) throw new IOException("Could not replace " + name);
+        Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE);
     }
 
     List<String> list() throws IOException {

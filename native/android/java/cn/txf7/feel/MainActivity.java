@@ -18,6 +18,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -93,7 +94,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
                 return true;
             }
         });
-        bridge = new HostBridge(webView, new LibraryFiles(this), this);
+        bridge = new HostBridge(webView, new LibraryFiles(new File(getFilesDir(), "library")), this);
         webView.addJavascriptInterface(bridge, "feelHost");
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         container.addView(webView);
