@@ -8,7 +8,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
-/** 检查安卓外壳的文件读写。直接在电脑的 Java 上运行，不需要手机；npm run android 会在打包前执行。 */
+/** 检查安卓外壳的文件读写。直接在电脑的 Java 上运行，不需要手机；npm run android 会在打包前执行。参数是一个还不存在的目录。 */
 public final class LibraryFilesTest {
     private static final String NAME = "library.json";
 
@@ -17,7 +17,7 @@ public final class LibraryFilesTest {
     }
 
     public static void main(String[] arguments) throws IOException {
-        Path folder = Files.createTempDirectory("feel-").resolve("library");
+        Path folder = Path.of(arguments[0]);
         LibraryFiles files = new LibraryFiles(folder.toFile());
 
         expect("还没有数据时返回 null", null, files.read(NAME));

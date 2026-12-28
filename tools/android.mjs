@@ -59,7 +59,9 @@ run(java('javac'), [
   '-encoding', 'UTF-8', '-d', tests,
   join(source, 'java/cn/txf7/feel/LibraryFiles.java'), ...await filesUnder(join(root, 'test/android')),
 ]);
-run(java('java'), ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', tests, 'cn.txf7.feel.LibraryFilesTest']);
+run(java('java'), [
+  '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', tests, 'cn.txf7.feel.LibraryFilesTest', join(work, 'test-data'),
+]);
 
 console.log('编译 Java…');
 run(java('javac'), [
