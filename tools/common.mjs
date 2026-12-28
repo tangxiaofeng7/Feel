@@ -22,13 +22,18 @@ export const buildNumberOf = (name) => name.split('.').reduce((total, part) => t
 export const buildNumber = buildNumberOf(version);
 
 /**
+ * isUTF8 表示程序固定输出 UTF-8，由 Node.js 转述。Windows 命令行的编码随系统语言变化，让程序直接输出，中文会变成乱码。
  * @param {string} program
  * @param {readonly string[]} args
- * @param {{ cwd?: string, env?: NodeJS.ProcessEnv }} [options]
+ * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, isUTF8?: boolean }} [options]
  */
-export function run(program, args, { cwd = root, env = process.env } = {}) {
-  const { status, error } = spawnSync(program, args, { cwd, env, stdio: 'inherit' });
+export function run(program, args, { cwd = root, env = process.env, isUTF8 = false } = {}) {
+  const { status, error, stdout, stderr } = spawnSync(program, args, { cwd, env, stdio: isUTF8 ? 'pipe' : 'inherit' });
   if (error) throw error;
+  if (isUTF8) {
+    process.stdout.write(stdout);
+    process.stderr.write(stderr);
+  }
   if (status !== 0) throw new Error(`${program} 失败，退出码 ${status}`);
 }
 

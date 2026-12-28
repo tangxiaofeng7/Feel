@@ -62,8 +62,9 @@ run(java('javac'), [
 ]);
 for (const name of ['LibraryFilesTest', 'PickedFilesTest']) {
   run(java('java'), [
-    '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', tests, `cn.txf7.feel.${name}`, join(work, 'test-data', name),
-  ]);
+    '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
+    '-cp', tests, `cn.txf7.feel.${name}`, join(work, 'test-data', name),
+  ], { isUTF8: true });
 }
 
 console.log('编译 Java…');
