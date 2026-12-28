@@ -110,16 +110,16 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /home/runner/ohos
-          key: ohos-sdk-5.0.0-hvigor-5.19.8
+          key: ohos-${{ hashFiles('.github/workflows/ci.yml') }}
       # OpenHarmony SDK 以 Apache-2.0 协议公开，可以缓存。安装包约 2.5 GB，只留下编译需要的部分。
-      - name: 安装鸿蒙编译工具
+      - name: 安装 OpenHarmony SDK
         if: steps.tools.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           # 来自 https://repo.huaweicloud.com/openharmony/os/5.0.0-Release/ 的官方校验和。
           SDK_SHA256: f06a2a8ae38a3cf01c583557f5a4bb1e6e3626df975599aa71f4a59e9af70ecc
         run: |
-          mkdir -p "$OHOS_BASE_SDK_HOME/12" "$HVIGOR_HOME"
+          mkdir -p "$OHOS_BASE_SDK_HOME/12"
           cd "$RUNNER_TEMP"
           gh release download v5.0.0 --repo openharmony-rs/ohos-sdk --pattern 'ohos-sdk-windows_linux-public.tar.gz.a?'
           cat ohos-sdk-windows_linux-public.tar.gz.a? > sdk.tar.gz
@@ -132,7 +132,11 @@ jobs:
           for name in native previewer; do
             unzip -q linux/$name-*.zip "$name/oh-uni-package.json" -d "$OHOS_BASE_SDK_HOME/12"
           done
+      - name: 安装 hvigor
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HVIGOR_HOME"
           cd "$HVIGOR_HOME"
           echo '@ohos:registry=https://repo.harmonyos.com/npm/' > .npmrc
-          npm install --no-audit --no-fund @ohos/hvigor@5.19.8 @ohos/hvigor-ohos-plugin@5.19.8
+          npm install --ignore-scripts --no-audit --no-fund @ohos/hvigor@5.19.8 @ohos/hvigor-ohos-plugin@5.19.8
       - run: npm run harmony -- --compile

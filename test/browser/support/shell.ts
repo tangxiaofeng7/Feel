@@ -9,6 +9,9 @@ export const ORIGIN = 'https://feel.invalid';
 
 type Request = HostOperation & { readonly id: number };
 
+/** 与三个外壳相同的文件名规则，由 test/project/protocol.test.ts 核对。 */
+const VALID_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}$/;
+
 declare global {
   interface Window {
     feelShellReceive: (message: string) => Promise<void>;
@@ -76,7 +79,8 @@ export class Shell {
   }
 
   private async answer(request: Request): Promise<void> {
-    const problem = this.failure(request);
+    const names = 'names' in request ? request.names : 'name' in request ? [request.name] : [];
+    const problem = names.every((name) => VALID_NAME.test(name)) ? this.failure(request) : 'Invalid file name';
     const result = problem ?? this.perform(request);
     await this.page.evaluate(
       ([id, isSuccess, value]) => window.feelReply?.(id, isSuccess, value),

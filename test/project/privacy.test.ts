@@ -15,8 +15,9 @@ test('鸿蒙不申请任何权限', () => {
   assert.equal(module['requestPermissions'], undefined);
 });
 
-test('网页的内容安全策略默认全部禁止，且不放行任何网络地址', () => {
+test('网页的内容安全策略只允许 App 自己的文件，不放行任何网络地址', () => {
   const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(readText('web/index.html'))?.[1];
-  assert.match(policy ?? '', /^default-src 'none';/);
-  assert.doesNotMatch(policy ?? '', /https?:|wss?:|\*|connect-src|'unsafe-eval'/);
+  // 逐字比较。只检查有没有 https: 之类的字样，会漏掉直接写域名的情况。
+  assert.equal(policy, "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    + "img-src 'self' data: blob:; base-uri 'none'; form-action 'none'");
 });

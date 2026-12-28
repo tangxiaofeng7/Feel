@@ -48,9 +48,22 @@ test('苹果外壳支持全部操作和参数', () => {
 
 test('鸿蒙外壳支持全部操作和参数', () => {
   const source = readText('native/harmony/entry/src/main/ets/host/HostBridge.ets');
-  assert.deepEqual(sections(source, /case '(\w+)':/g).map(([name]) => name).sort(), expected.map(([name]) => name).sort());
-  // 参数集中声明在 HostRequest 里。保存面板按文件名识别类型，不使用 mime。
-  const declared = all(/interface HostRequest \{([^}]*)\}/.exec(source)?.[1] ?? '', /(\w+)\??:/g);
-  const needed = expected.flatMap(([, parameters]) => parameters).filter((parameter) => parameter !== 'mime');
-  assert.deepEqual(new Set(declared), new Set(['id', 'op', ...needed]));
+  // 常用的参数先取到同名变量里：const name = request.name ?? ''。
+  const variables = all(source, /const (\w+) = request\.\1\b/g);
+  const found = sections(source, /case '(\w+)':/g).map(([name, section]) => {
+    const code = section.split('default:')[0]!.replace(/'[^']*'/g, '');
+    const used = variables.filter((variable) => new RegExp(`\\b${variable}\\b`).test(code));
+    return [name, [...all(code, /request\.(\w+)/g), ...used]] as const;
+  });
+  // 保存面板按文件名识别类型，不使用 mime。
+  const needed = expected.map(([name, parameters]) => [name, parameters.filter((parameter) => parameter !== 'mime')] as const);
+  assert.deepEqual(sorted(found), sorted(needed));
+});
+
+test('三个外壳和测试里的模拟外壳使用相同的文件名规则', () => {
+  const rule = '[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}';
+  for (const name of [
+    'native/android/java/cn/txf7/feel/LibraryFiles.java', 'native/ios/LibraryFiles.m',
+    'native/harmony/entry/src/main/ets/host/LibraryFiles.ets', 'test/browser/support/shell.ts',
+  ]) assert.ok(readText(name).includes(rule), name);
 });

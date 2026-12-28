@@ -45,9 +45,13 @@ test('ld64.lld：任何方式安装的 Rust 都能找到', () => {
   assert.equal(found && normalize(found), linker);
 });
 
-test('ld64.lld：rustc 不在 PATH 里时，到 rustup 的目录中找版本最新的一份', () => {
+test('ld64.lld：rustc 不在 PATH 里时，到 rustup 的目录中找版本最新的一份，最后才用系统的 LLVM', () => {
+  // 按文字排序时 zzz 在最后，混在一起挑选就会选中它。
+  const llvm = touch('zzz/llvm-21/bin/ld64.lld');
+  const options = { sysroot: null, rustupHome: join(folder, '.rustup'), system: join(folder, 'zzz/llvm-*/bin/ld64.lld') };
+  const find = () => normalize(findLd64(options) ?? '');
+  assert.equal(find(), llvm);
   linkerIn('.rustup/toolchains/1.9.0-x86_64');
   const newest = linkerIn('.rustup/toolchains/1.92.0-x86_64');
-  const found = findLd64({ sysroot: null, rustupHome: join(folder, '.rustup') });
-  assert.equal(found && normalize(found), newest);
+  assert.equal(find(), newest);
 });

@@ -33,6 +33,13 @@ public final class LibraryFilesTest {
         expect("不完整的写入不影响原来的内容", "第二次 🎧\n", files.read(NAME));
         expect("临时文件不出现在列表里", List.of(NAME), files.list());
 
+        // 写不了临时文件时必须整体失败。直接写原文件的话会写成功，中途断电就会损坏数据。
+        Files.delete(folder.resolve(NAME + ".writing"));
+        Files.createDirectory(folder.resolve(NAME + ".writing"));
+        expectFailure("先写临时文件，再替换原文件", () -> files.write(NAME, "第三次"));
+        expect("写入失败时原来的内容不变", "第二次 🎧\n", files.read(NAME));
+        Files.delete(folder.resolve(NAME + ".writing"));
+
         // 同名的目录无法当作文件读取，用来代表各种读取错误。
         Files.createDirectory(folder.resolve("damaged.json"));
         expectFailure("读取失败必须报错，不能当作没有数据", () -> files.read("damaged.json"));

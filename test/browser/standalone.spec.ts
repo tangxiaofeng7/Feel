@@ -66,11 +66,9 @@ test('另一个标签页改过数据后，旧标签页不会把改动盖掉', as
 });
 
 test('另一个标签页换过图片后，旧标签页不会导出缺少图片的备份', async ({ page, context }) => {
-  const pickPhoto = async (tab: Page) => {
-    await tab.getByLabel('从相册选择').or(tab.getByLabel('更换图片')).setInputFiles('test/browser/support/photo.jpg');
-    await expect(tab.getByRole('status')).toBeVisible();
-    await expect(tab.getByRole('status')).toHaveCount(0);
-  };
+  // 处理图片期间不能保存，随后点“保存”时会自动等到处理完。
+  const pickPhoto = (tab: Page) =>
+    tab.getByLabel('从相册选择').or(tab.getByLabel('更换图片')).setInputFiles('test/browser/support/photo.jpg');
   await page.clock.resume();
   await open(page);
   await page.getByRole('link', { name: '添加物品' }).click();
@@ -100,6 +98,8 @@ test('另一个标签页换过图片后，旧标签页不会导出缺少图片�
 test('页面只允许执行自己的脚本，不能访问任何网络地址', async () => {
   const html = await readFile(fileURLToPath(FILE), 'utf8');
   const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1];
-  expect(policy).toMatch(/^default-src 'none'; script-src 'sha256-[A-Za-z0-9+/=]+';/);
-  expect(policy).not.toMatch(/https?:|\*/);
+  expect(policy?.replace(/'sha256-[A-Za-z0-9+/]{43}='/, '<脚本的校验和>')).toBe(
+    "default-src 'none'; script-src <脚本的校验和>; style-src 'self' 'unsafe-inline'; "
+    + "img-src 'self' data: blob:; base-uri 'none'; form-action 'none'",
+  );
 });

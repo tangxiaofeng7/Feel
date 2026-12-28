@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-/** 直接使用系统里的浏览器，不需要下载。可用环境变量 BROWSER 指定 chrome 或 msedge。 */
-const channel = process.env['BROWSER'] ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
+/** 直接使用系统里的浏览器，不需要下载。可用环境变量 FEEL_BROWSER 指定 chrome 或 msedge。 */
+const channel = process.env['FEEL_BROWSER'] ?? (process.platform === 'win32' ? 'msedge' : 'chrome');
 const isCI = process.env['CI'] !== undefined;
 
 export default defineConfig({

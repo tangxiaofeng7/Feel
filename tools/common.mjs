@@ -105,11 +105,13 @@ function rustSysroot() {
   return status === 0 ? stdout.trim() : null;
 }
 
-/** Rust 自带的苹果链接器。rustc 不在 PATH 里时再到 rustup 的默认目录中找。 */
+/** 苹果的链接器。优先用 Rust 自带的；rustc 不在 PATH 里时到 rustup 的默认目录中找，最后才用系统安装的 LLVM。 */
 export function findLd64({
   sysroot = rustSysroot(), rustupHome = process.env['RUSTUP_HOME'] ?? join(homedir(), '.rustup'),
+  system = '/usr/lib/llvm-*/bin/ld64.lld',
 } = {}) {
   const linker = `lib/rustlib/*/bin/gcc-ld/ld64.lld${exe}`;
   return newestMatch(...(sysroot ? [`${sysroot}/${linker}`] : []))
-    ?? newestMatch(`${rustupHome}/toolchains/*/${linker}`, '/usr/lib/llvm-*/bin/ld64.lld');
+    ?? newestMatch(`${rustupHome}/toolchains/*/${linker}`)
+    ?? newestMatch(system);
 }
