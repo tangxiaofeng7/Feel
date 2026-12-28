@@ -64,18 +64,19 @@ test.describe('正在保存时', () => {
 test.describe('图片还在处理时', () => {
   test.beforeEach(async ({ app }) => {
     await app.goTo('new');
-    await app.fill({ 名称: '相机', 购入价格: '100' });
     await app.field('从相册选择').setInputFiles('test/browser/support/photo.jpg');
     await expect(app.page.getByRole('status')).toHaveText('正在处理…');
   });
 
   test('不能保存，处理完后连同图片一起保存', async ({ app, page }) => {
+    await app.fill({ 名称: '相机', 购入价格: '100' });
     await expect(app.button('保存')).toBeDisabled();
     await page.clock.runFor(100);
     await app.save();
     await expect(app.tiles.locator('img')).toBeVisible();
   });
 
+  // 除了选图什么都没有改，否则因为别的内容而提醒，也看不出图片有没有算进去。
   test('返回会先提醒', async ({ app }) => {
     await app.pressSystemBack();
     await expect(app.sheet).toContainText('放弃未保存的修改？');

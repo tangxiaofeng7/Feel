@@ -42,6 +42,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # 系统没有中文字体，中文会变成方块，宽度与真实设备不同，布局检查就不准确。
+      - name: 安装中文字体
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-noto-cjk
       # 使用系统自带的 Chrome，不另外下载浏览器。
       - run: npm run test:browser
       - name: 保存失败时的截图

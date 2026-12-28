@@ -26,19 +26,26 @@ export class Shell {
   /** 返回错误说明时，这次操作失败。 */
   failure: (request: HostOperation) => string | null = () => null;
 
+  private readonly page: Page;
   /** 与真实外壳一样逐个执行。 */
   private queue: Promise<void> = Promise.resolve();
   private gate: Promise<void> = Promise.resolve();
   private open: () => void = () => undefined;
 
-  async attach(page: Page): Promise<void> {
+  constructor(page: Page) {
+    this.page = page;
+  }
+
+  /** 在打开网页之前调用。 */
+  async install(): Promise<void> {
+    const { page } = this;
     await page.route(`${ORIGIN}/*`, (route) => {
       const name = new URL(route.request().url()).pathname.slice(1);
       return route.fulfill({ path: join(dist, name || 'index.html') });
     });
     await page.exposeFunction('feelShellReceive', (message: string) => {
       const request = JSON.parse(message) as Request;
-      this.queue = this.queue.then(() => this.gate).then(() => this.answer(page, request));
+      this.queue = this.queue.then(() => this.gate).then(() => this.answer(request));
     });
     await page.addInitScript(() => {
       window.feelHost = { postMessage: (message) => void window.feelShellReceive(message) };
@@ -59,17 +66,19 @@ export class Shell {
   }
 
   async settled(): Promise<void> {
-    // 处理一个操作时，网页可能又发来新的操作。
-    for (let seen: Promise<void> | null = null; seen !== this.queue;) {
+    let seen: Promise<void>;
+    do {
       seen = this.queue;
       await seen;
-    }
+      // 网页收到回复后可能马上发来下一个操作。与网页往返一次，确保它已经到达。
+      await this.page.evaluate(() => undefined);
+    } while (seen !== this.queue);
   }
 
-  private async answer(page: Page, request: Request): Promise<void> {
+  private async answer(request: Request): Promise<void> {
     const problem = this.failure(request);
     const result = problem ?? this.perform(request);
-    await page.evaluate(
+    await this.page.evaluate(
       ([id, isSuccess, value]) => window.feelReply?.(id, isSuccess, value),
       [request.id, problem === null, result] as const,
     ).catch((error: unknown) => {

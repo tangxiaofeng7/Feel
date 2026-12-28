@@ -93,9 +93,7 @@ export class App {
   }
 
   /** 页面上能看到的全部内容，包括输入框里的值和图表的读数。 */
-  async everythingShown(): Promise<string> {
-    // 等图片等异步内容出现后再读取。
-    await this.page.waitForFunction(() => document.querySelectorAll('.page').length === 1);
+  everythingShown(): Promise<string> {
     return this.page.evaluate(() => {
       const values = [...document.querySelectorAll<HTMLInputElement>('input, select, textarea')].map((input) =>
         (/checkbox|radio/.test(input.type) ? String(input.checked) : input.value));
@@ -175,9 +173,10 @@ export class App {
   /** 用系统返回键关闭所有面板。 */
   async closeSheets(): Promise<void> {
     await this.page.evaluate(async () => {
-      // 每次关闭一个，等界面更新后再关下一个。
-      while (window.feelBack?.()) await Promise.resolve();
+      // 每次关闭一个，等界面更新后再关下一个。最多同时有两个：页面上的面板和提示。
+      for (let count = 0; count < 2 && window.feelBack?.(); count += 1) await Promise.resolve();
     });
+    await expect(this.sheet).toHaveCount(0);
   }
 
   async chooseFromMenu(name: string): Promise<void> {
@@ -221,8 +220,8 @@ export const test = base.extend<Fixtures>({
     expect(problems, '不应该有报错、警告或联网请求').toEqual([]);
   },
   shell: async ({ page }, use) => {
-    const shell = new Shell();
-    await shell.attach(page);
+    const shell = new Shell(page);
+    await shell.install();
     await use(shell);
   },
   app: async ({ page, shell, problems, saved }, use) => {

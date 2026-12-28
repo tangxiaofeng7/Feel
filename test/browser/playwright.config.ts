@@ -7,6 +7,8 @@ const isCI = process.env['CI'] !== undefined;
 export default defineConfig({
   outputDir: '../../build/browser',
   fullyParallel: true,
+  // CI 的机器只做这一件事，用满全部处理器。
+  workers: isCI ? '100%' : '50%',
   forbidOnly: isCI,
   // 时好时坏说明测试或界面有问题，要找出原因，不能靠重试掩盖。
   retries: 0,
