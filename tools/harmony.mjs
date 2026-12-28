@@ -34,6 +34,8 @@ async function compile() {
     [/"compatibleSdkVersion": "[\d.]+\((\d+)\)"/, '"compileSdkVersion": $1, "compatibleSdkVersion": $1'],
     [/"runtimeOS": "HarmonyOS"/, '"runtimeOS": "OpenHarmony"'],
   ]);
+  // OpenHarmony 把手机叫作 default。
+  await edit(join(copy, 'entry/src/main/module.json5'), [[/"phone"/, '"default"']]);
   const modules = join(hvigor, 'node_modules');
   run(process.execPath, [
     join(modules, '@ohos/hvigor/bin/hvigor.js'), '--no-daemon', 'assembleHap', '-p', 'product=default', '-p', 'buildMode=release',
