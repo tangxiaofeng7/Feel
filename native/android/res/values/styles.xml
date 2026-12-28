@@ -4,8 +4,10 @@
     <color name="background_dark">#0d0e10</color>
     <color name="background_light">#f3f4ef</color>
 
-    <!-- DayNight 让网页能得知系统的深浅色设置。 -->
-    <style name="Theme.Feel" parent="@android:style/Theme.DeviceDefault.DayNight">
+    <!-- 安卓 10 以上使用 values-v29 里的同名主题。更早的系统没有 DayNight 主题。 -->
+    <style name="SystemTheme" parent="@android:style/Theme.DeviceDefault.Light" />
+
+    <style name="Theme.Feel" parent="SystemTheme">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowBackground">@color/background_dark</item>

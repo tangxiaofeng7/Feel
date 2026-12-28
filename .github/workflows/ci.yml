@@ -88,7 +88,7 @@ jobs:
           cache: npm
       - run: npm ci
       # Android SDK 和 JDK 都使用系统自带的。
-      - run: JAVA_HOME="$JAVA_HOME_21_X64" npm run android
+      - run: JAVA_HOME="$JAVA_HOME_21_X64" npm run android -- --lint
 
   harmony:
     name: 编译鸿蒙工程

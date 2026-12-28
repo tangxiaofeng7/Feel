@@ -1,6 +1,7 @@
 /**
  * 编译安卓安装包 build/Feel.apk。直接调用 Android SDK 里的工具，不需要 Gradle。
  * 加 --debug 时可用 Chrome 的 chrome://inspect 调试网页。
+ * 加 --lint 时检查有没有用到旧系统没有的接口和主题，需要 SDK 里的 Command-line Tools。
  * 需要：Android SDK（platforms、build-tools）和 JDK 11 以上。
  */
 import { existsSync } from 'node:fs';
@@ -73,10 +74,17 @@ run(java('javac'), [
   '-classpath', platform, '-d', join(work, 'classes'),
   ...await filesUnder(join(source, 'java')), ...await filesUnder(join(work, 'generated')),
 ]);
+if (process.argv.includes('--lint')) await checkOldSystems();
+const compiler = join(buildTools, 'lib/d8.jar');
 run(java('java'), [
-  '-cp', join(buildTools, 'lib/d8.jar'), 'com.android.tools.r8.D8', '--release',
+  '-cp', compiler, 'com.android.tools.r8.D8', '--release',
   '--min-api', String(MIN_SDK), '--lib', platform, '--output', join(work, 'dex'),
   ...await filesUnder(join(work, 'classes')),
+]);
+// javac 使用电脑上 JDK 的接口，安卓没有的方法也能编译通过，到了手机上才会崩溃。
+run(java('java'), [
+  '-cp', compiler, 'com.android.tools.r8.tracereferences.TraceReferences', '--check',
+  '--lib', platform, '--source', join(work, 'dex/classes.dex'),
 ]);
 
 console.log('打包并签名…');
@@ -98,6 +106,34 @@ run(java('java'), [
   '--out', apk, aligned,
 ]);
 console.log(`完成：${apk}`);
+
+/** 编译时用的是最新的 SDK，用到旧系统没有的东西也不会报错，到了旧手机上才会崩溃。 */
+async function checkOldSystems() {
+  console.log('检查旧系统兼容性…');
+  const lint = join(sdk, 'cmdline-tools/latest/lib/lint-classpath.jar');
+  if (!existsSync(lint)) throw new Error('Android SDK 里没有 Command-line Tools，请在 SDK Manager 中安装。');
+  // lint 从清单文件读取最低版本，而我们在链接时才写入。
+  const project = join(work, 'lint');
+  const manifest = await readFile(join(source, 'AndroidManifest.xml'), 'utf8');
+  const versions = `<uses-sdk android:minSdkVersion="${MIN_SDK}" android:targetSdkVersion="${TARGET_SDK}" />`;
+  // SDK 不完整时，lint 什么都不查，也报告没有问题。放一处已知的问题，确认它真的查得出来。
+  const known = join(project, 'known-problem');
+  await mkdir(join(known, 'values'), { recursive: true });
+  await writeFile(join(known, 'values/styles.xml'),
+    '<resources><style name="KnownProblem" parent="@android:style/Theme.DeviceDefault.DayNight" /></resources>');
+  await writeFile(join(project, 'AndroidManifest.xml'), manifest.replace('<application', `${versions}\n    <application`));
+  const report = join(project, 'report.txt');
+  run(java('java'), [
+    '-cp', lint, 'com.android.tools.lint.Main', '--check', 'NewApi', '--quiet', '--offline', '--text', report,
+    '--sdk-home', sdk, '--compile-sdk-version', String(TARGET_SDK), '--java-language-level', '11',
+    '--sources', join(source, 'java'), '--sources', join(work, 'generated'), '--classpath', join(work, 'classes'),
+    '--resources', join(source, 'res'), '--resources', known, project,
+  ]);
+  const problems = (await readFile(report, 'utf8')).split('\n').filter((line) => line.includes('[NewApi]'));
+  const unexpected = problems.filter((line) => !line.includes('known-problem'));
+  if (unexpected.length > 0) throw new Error(`用到了旧系统没有的接口或主题：\n${unexpected.join('\n')}`);
+  if (problems.length === 0) throw new Error('lint 没有查出故意放进去的问题。请在 SDK Manager 中重新安装 SDK Platform。');
+}
 
 /**
  * 默认使用本机的安卓调试密钥，没有就创建。换了密钥，新安装包就无法覆盖旧版本。

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DayNight 让网页能得知系统的深浅色设置。 -->
+    <style name="SystemTheme" parent="@android:style/Theme.DeviceDefault.DayNight" />
+</resources>
