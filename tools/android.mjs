@@ -8,7 +8,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
-  androidSDK, buildNumber, buildPages, exe, filesUnder, firstExisting, isWindows, newestIn, output, root, run, version,
+  androidSDK, buildNumber, buildPages, exe, filesUnder, findVersion, firstExisting, isWindows, output, root, run, version,
   zipEntries,
 } from './common.mjs';
 import { makeZip, readZip } from './zip.mjs';
@@ -21,8 +21,8 @@ const source = join(root, 'native/android');
 const work = join(output, 'android');
 const sdk = androidSDK();
 
-const buildTools = newestIn(join(sdk, 'build-tools'));
-const platform = firstExisting([join(newestIn(join(sdk, 'platforms')) ?? '', 'android.jar')]);
+const buildTools = findVersion(join(sdk, 'build-tools'), TARGET_SDK);
+const platform = firstExisting([join(findVersion(join(sdk, 'platforms'), TARGET_SDK) ?? '', 'android.jar')]);
 if (!buildTools) throw new Error('Android SDK 里没有 build-tools，请在 SDK Manager 中安装。');
 if (!platform) throw new Error('Android SDK 里没有任何平台，请在 SDK Manager 中安装 Android 14 以上的 SDK Platform。');
 

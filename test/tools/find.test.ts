@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { findLd64, newestIn } from '../../tools/common.mjs';
+import { buildNumberOf, findLd64, findVersion } from '../../tools/common.mjs';
 
 const exe = process.platform === 'win32' ? '.exe' : '';
 let folder: string;
@@ -21,10 +21,22 @@ const touch = (...path: string[]): string => {
 const linkerIn = (...toolchain: string[]) =>
   touch(...toolchain, 'lib/rustlib/x86_64-pc-windows-msvc/bin/gcc-ld', `ld64.lld${exe}`);
 
-test('版本号最大的目录：按数字比较，而不是按文字', () => {
-  for (const name of ['9.0.0', '35.0.0', '36.1.0', '4.4']) mkdirSync(join(folder, name));
-  assert.equal(newestIn(folder), join(folder, '36.1.0'));
-  assert.equal(newestIn(join(folder, '不存在')), null);
+test('构建号随版本递增', () => {
+  assert.deepEqual(['0.2.0', '0.2.1', '0.10.0', '1.2.3'].map(buildNumberOf), [200, 201, 1000, 10203]);
+});
+
+test('Android SDK：优先选指定的大版本，没有时选最新的正式版，不选预览版和扩展版', () => {
+  // GitHub 的机器上就同时装有这些平台。
+  const find = (names: readonly string[]) => {
+    const directory = mkdtempSync(join(folder, 'sdk-'));
+    for (const name of names) mkdirSync(join(directory, name));
+    return findVersion(directory, 36)?.slice(directory.length + 1);
+  };
+  assert.equal(find(['android-9', 'android-36', 'android-36-ext19', 'android-37.2', 'android-38.0-beta1']), 'android-36');
+  assert.equal(find(['android-34', 'android-35', 'android-37.0', 'android-37.2', 'android-38.0-beta1']), 'android-37.2');
+  assert.equal(find(['9.0.0', '35.0.0', '36.0.0', '36.1.0', '37.0.0', '38.0.0-rc1']), '36.1.0');
+  assert.equal(find(['android-38.0-beta1']), undefined);
+  assert.equal(findVersion(join(folder, '不存在'), 36), null);
 });
 
 test('ld64.lld：任何方式安装的 Rust 都能找到', () => {

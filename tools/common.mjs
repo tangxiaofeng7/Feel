@@ -14,8 +14,12 @@ export const exe = isWindows ? '.exe' : '';
 /** @type {{ version: string }} */
 export const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 
-/** 由版本号得出递增的构建号：1.2.3 → 10203。 */
-export const buildNumber = version.split('.').reduce((total, part) => total * 100 + Number(part), 0);
+/**
+ * 由版本号得出递增的构建号：1.2.3 → 10203。
+ * @param {string} name
+ */
+export const buildNumberOf = (name) => name.split('.').reduce((total, part) => total * 100 + Number(part), 0);
+export const buildNumber = buildNumberOf(version);
 
 /**
  * @param {string} program
@@ -52,13 +56,16 @@ export async function zipEntries(directory, prefix = '') {
 }
 
 /**
- * 目录下版本号最大的子目录。
+ * 在 Android SDK 的 platforms 或 build-tools 目录里选一个版本。
+ * 优先选大版本与 preferred 相同的，没有时选最新的正式版。预览版和扩展版不参与，例如 android-38.0-beta1。
  * @param {string} directory
+ * @param {number} preferred
  */
-export function newestIn(directory) {
+export function findVersion(directory, preferred) {
   if (!existsSync(directory)) return null;
-  const newest = byVersion(readdirSync(directory)).at(-1);
-  return newest === undefined ? null : join(directory, newest);
+  const releases = byVersion(readdirSync(directory).filter((name) => /^(android-)?\d+(\.\d+)*$/.test(name)));
+  const chosen = releases.findLast((name) => Number.parseInt(name.replace('android-', ''), 10) === preferred) ?? releases.at(-1);
+  return chosen === undefined ? null : join(directory, chosen);
 }
 
 /**
