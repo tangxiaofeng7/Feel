@@ -307,7 +307,8 @@ input[type='text'], input[type='date'], select, textarea {
   outline-offset: 0;
 }
 input[type='date'] { appearance: none; -webkit-appearance: none; }
-input[type='date']::-webkit-date-and-time-value { text-align: right; }
+/* 安卓上这个内层元素只有文字那么宽，要先撑满才能靠右。 */
+input[type='date']::-webkit-date-and-time-value { flex: 1; margin: 0; text-align: right; }
 select { appearance: none; -webkit-appearance: none; text-align-last: right; }
 textarea { width: 100%; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
