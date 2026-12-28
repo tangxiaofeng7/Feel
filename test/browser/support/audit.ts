@@ -60,6 +60,15 @@ export function auditLayout(page: Page): Promise<string[]> {
       if (room < legibleWidth(input)) problems.add(`输入框太窄：“${name}”`);
     }
 
+    // 搜索框旁边放得下时，按钮不应该换到下一行。
+    for (const bar of root.querySelectorAll('.toolbar')) {
+      const input = bar.querySelector('input')!;
+      const [search, button] = [...bar.children].map((child) => child.getBoundingClientRect()) as [DOMRect, DOMRect];
+      const narrowest = search.width - input.clientWidth + legibleWidth(input);
+      const needed = narrowest + parseFloat(getComputedStyle(bar).columnGap) + button.width;
+      if (button.top > search.top && needed < bar.clientWidth - 4) problems.add('排序按钮不必要地换行');
+    }
+
     const texts: { text: string; box: DOMRect }[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
