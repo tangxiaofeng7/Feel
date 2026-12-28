@@ -104,6 +104,27 @@ test.describe('新增和编辑', () => {
   });
 });
 
+test.describe('用手指操作', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  // 有触控笔的安卓设备和电脑一样，把日期分成年、月、日三段，默认只有点图标才会打开选择器。
+  test('点日期的任何位置都能打开选择器', async ({ app, page }) => {
+    await app.goTo('new');
+    const date = app.field('购入日期');
+    const isOpen = () => date.evaluate((input) => input.matches(':open'));
+    const { width, height } = (await date.boundingBox())!;
+    for (const [place, x] of [['左侧空白', 8], ['日期文字', width - 60]] as const) {
+      await date.tap({ position: { x, y: height / 2 } });
+      await expect.poll(isOpen, `点${place}`).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect.poll(isOpen).toBe(false);
+    }
+    // 铺满日期框的图标不能盖住别的输入框。
+    await app.field('名称').tap();
+    await expect(app.field('名称')).toBeFocused();
+  });
+});
+
 test.describe('状态变化', () => {
   test.beforeEach(async ({ app }) => {
     await app.add({ 名称: '手机', 购入价格: '3000', 购入日期: '2026-11-29' });

@@ -309,6 +309,22 @@ input[type='text'], input[type='date'], select, textarea {
 input[type='date'] { appearance: none; -webkit-appearance: none; }
 /* 安卓上这个内层元素只有文字那么宽，要先撑满才能靠右。 */
 input[type='date']::-webkit-date-and-time-value { flex: 1; margin: 0; text-align: right; }
+/*
+ * 有触控笔的安卓设备把日期分成年、月、日三段，和电脑上一样只有点图标才会打开选择器。
+ * 用手指操作时，让看不见的图标铺满输入框，点哪里都能打开。
+ */
+@media (pointer: coarse) {
+  input[type='date'] { position: relative; }
+  input[type='date']::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+  }
+}
 select { appearance: none; -webkit-appearance: none; text-align-last: right; }
 textarea { width: 100%; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
