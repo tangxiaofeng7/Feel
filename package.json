@@ -13,7 +13,7 @@
     "standalone": "node tools/standalone.mjs",
     "typecheck": "tsc -p src && tsc -p tools && tsc -p test",
     "lint": "oxlint",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --test --test-timeout=30000 \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm run lint && npm test",
     "test:browser": "npm run standalone && playwright test -c test/browser",
     "android": "node tools/android.mjs",
