@@ -9,8 +9,10 @@ export type HostOperation =
   | { readonly op: 'write'; readonly name: string; readonly text: string }
   | { readonly op: 'list' }
   | { readonly op: 'remove'; readonly names: readonly string[] }
-  /** 打开系统的分享或保存界面。用户取消时返回 false。 */
-  | { readonly op: 'export'; readonly name: string; readonly mime: string; readonly text: string }
+  /** 存下要导出的一段内容，接在前一段后面。isFirst 表示重新开始。 */
+  | { readonly op: 'prepare'; readonly text: string; readonly isFirst: boolean }
+  /** 打开系统的分享或保存界面，导出刚才存下的内容。用户取消时返回 false。 */
+  | { readonly op: 'export'; readonly name: string; readonly mime: string }
   /** 让状态栏文字颜色与当前主题一致。 */
   | { readonly op: 'appearance'; readonly isDark: boolean };
 
@@ -20,6 +22,7 @@ interface HostResults {
   readonly write: null;
   readonly list: string[];
   readonly remove: null;
+  readonly prepare: null;
   readonly export: boolean;
   readonly appearance: null;
 }
@@ -87,14 +90,38 @@ export function openFileStore(): FileStore {
   return isInsideApp ? new HostFileStore() : new BrowserFileStore();
 }
 
-/** 手机上打开分享或保存界面，浏览器里直接下载。返回 false 表示用户取消。 */
-export async function exportFile(name: string, mime: string, text: string): Promise<boolean> {
-  if (isInsideApp) return send({ op: 'export', name, mime, text });
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+/** 最近一次导出的编号。 */
+let lastExport = 0;
+
+/**
+ * 手机上打开分享或保存界面，浏览器里直接下载。返回 false 表示用户取消，或者又开始了另一次导出。
+ * 内容分段给出，一次只处理一段：图片多时整份有几百 MB，手机放不进一条消息。
+ */
+export async function exportFile(
+  name: string, mime: string, parts: readonly string[] | AsyncIterable<string>,
+): Promise<boolean> {
+  lastExport += 1;
+  const id = lastExport;
+  const received: string[] = [];
+  let isFirst = true;
+  for await (const text of parts) {
+    // 用户离开页面再回来，可能又导出一次。两次的内容不能混在一起，以后一次为准。
+    if (id !== lastExport) return false;
+    if (isInsideApp) await send({ op: 'prepare', text, isFirst });
+    else received.push(text);
+    isFirst = false;
+  }
+  if (id !== lastExport) return false;
+  if (isInsideApp) return send({ op: 'export', name, mime });
+  download(name, new Blob(received, { type: mime }));
+  return true;
+}
+
+function download(name: string, content: Blob): void {
+  const url = URL.createObjectURL(content);
   const link = Object.assign(document.createElement('a'), { href: url, download: name });
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return true;
 }
 
 export function reportAppearance(isDark: boolean): void {

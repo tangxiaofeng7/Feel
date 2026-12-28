@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
-import { LibraryFiles } from './LibraryFiles';
+import { encode, LibraryFiles } from './LibraryFiles';
 import { saveDocument } from './Pickers';
 
 interface HostRequest {
@@ -9,6 +9,7 @@ interface HostRequest {
   name?: string;
   names?: string[];
   text?: string;
+  isFirst?: boolean;
   isDark?: boolean;
 }
 
@@ -22,6 +23,8 @@ export class HostBridge {
   private readonly setAppearance: (isDark: boolean) => void;
   /** 前一个文件操作。依次执行，保证读写按网页发出的顺序完成。 */
   private last: Promise<void> = Promise.resolve();
+  /** 网页分几次发来的、要导出的内容。 */
+  private exported: Uint8Array[] = [];
 
   constructor(controller: webview.WebviewController, context: common.UIAbilityContext,
     setAppearance: (isDark: boolean) => void) {
@@ -34,9 +37,9 @@ export class HostBridge {
   /** 由网页调用。 */
   postMessage(message: string): void {
     const request = JSON.parse(message) as HostRequest;
+    const answered = this.last.then(() => this.answer(request));
     // 导出要等用户选择位置，不能挡住后面的保存。
-    if (request.op === 'export') this.answer(request);
-    else this.last = this.last.then(() => this.answer(request));
+    if (request.op !== 'export') this.last = answered;
   }
 
   private async answer(request: HostRequest): Promise<void> {
@@ -61,14 +64,25 @@ export class HostBridge {
       case 'remove':
         await this.files.remove(request.names ?? []);
         return null;
+      case 'prepare':
+        if (request.isFirst === true) this.exported = [];
+        this.exported.push(encode(text));
+        return null;
       case 'export':
-        return saveDocument(this.context, name, text);
+        return this.export(name);
       case 'appearance':
         this.setAppearance(request.isDark === true);
         return null;
       default:
         throw new Error('Unknown operation');
     }
+  }
+
+  private async export(name: string): Promise<boolean> {
+    const parts = this.exported;
+    this.exported = [];
+    if (parts.length === 0) throw new Error('Nothing to export');
+    return saveDocument(this.context, name, parts);
   }
 
   private reply(id: number, isSuccess: boolean, result: HostResult): void {

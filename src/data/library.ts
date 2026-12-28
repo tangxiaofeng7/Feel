@@ -1,4 +1,4 @@
-import { planMerge, type BackupDocument } from '../core/backup.ts';
+import { encodeBackup, planMerge, type BackupDocument } from '../core/backup.ts';
 import type { Day } from '../core/day.ts';
 import type { Decimal } from '../core/decimal.ts';
 import {
@@ -38,6 +38,10 @@ export class Library {
   private current: LibraryState;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
+  /** 最近一次保存留下的内容，它们引用的图片要保留。打开后还没有保存过时为 null，这时不知道上一份数据引用了哪些图片。 */
+  private saved: readonly LibraryState[] | null = null;
+  /** 正在导出的内容。它引用的图片要留到导出完。 */
+  private readonly exporting = new Set<LibraryState>();
 
   constructor(files: FileStore, state: LibraryState) {
     this.files = files;
@@ -256,17 +260,24 @@ export class Library {
 
   // 备份
 
-  /** 等前面的操作保存完再读取，刚做的改动也会包含在内。 */
-  makeBackup(): Promise<BackupDocument> {
-    return this.enqueue(async () => {
-      const { settings, categories, assets, images } = this.current;
-      const data = new Map<string, string>();
-      for (const [id, name] of images) {
-        const url = await this.files.read(name);
-        if (url) data.set(id, url.slice(url.indexOf(',') + 1));
-      }
-      return { exportedAt: now(), settings, categories, assets, images: data };
+  /**
+   * 分段给出备份文件的内容。等前面的操作保存完再开始，刚做的改动也会包含在内。
+   * 导出期间仍可保存其他改动，备份里始终是开始时的内容。
+   */
+  async *exportBackup(): AsyncGenerator<string> {
+    const state = await this.enqueue(async () => {
+      const snapshot = { ...this.current };
+      this.exporting.add(snapshot);
+      return snapshot;
     });
+    try {
+      const { settings, categories, assets } = state;
+      yield* encodeBackup({ exportedAt: now(), settings, categories, assets, images: this.imagesOf(state) });
+    } finally {
+      this.exporting.delete(state);
+      // 导出期间删除的图片，现在可以清理了。
+      await this.enqueue(() => this.removeUnusedImages());
+    }
   }
 
   /** 让本地数据与备份完全一致。 */
@@ -300,6 +311,14 @@ export class Library {
 
   // 内部实现
 
+  /** 物品 ID 和 Base64 图片数据。取走一张再读下一张，不会同时占用内存。 */
+  private async *imagesOf(state: LibraryState): AsyncGenerator<readonly [string, string]> {
+    for (const [assetID, name] of state.images) {
+      const url = await this.files.read(name);
+      if (url) yield [assetID, url.slice(url.indexOf(',') + 1)];
+    }
+  }
+
   private edit(id: string, change: (asset: Asset) => Asset): Promise<void> {
     return this.commit((state) => replaceAsset(state, id, change));
   }
@@ -318,8 +337,10 @@ export class Library {
       const next = dropDanglingReferences(await change(previous));
       await saveLibrary(this.files, keepsPrevious ? previous : next, next);
       this.current = next;
+      // 上一次保存的内容仍可能用于恢复。
+      this.saved = keepsPrevious ? [previous, next] : [next];
       for (const listener of this.listeners) listener();
-      await this.removeUnusedImages(keepsPrevious ? [previous, next] : [next]);
+      await this.removeUnusedImages();
     });
   }
 
@@ -345,11 +366,13 @@ export class Library {
     return result;
   }
 
-  /** 上一次保存的内容仍可能用于恢复，因此它引用的图片也要保留。清理失败不影响数据，下次保存会重试。 */
-  private async removeUnusedImages(states: readonly LibraryState[]): Promise<void> {
+  /** 清理失败不影响数据，下次保存会重试。必须排队执行：保存时会先写入新图片，那时还没有内容引用它。 */
+  private async removeUnusedImages(): Promise<void> {
+    if (!this.saved) return;
     try {
-      const used = new Set(states.flatMap((state) => [...state.images.values()]));
-      const unused = (await this.files.list()).filter((name) => IMAGE_FILE.test(name) && !used.has(name));
+      const names = await this.files.list();
+      const used = new Set([...this.saved, ...this.exporting].flatMap((state) => [...state.images.values()]));
+      const unused = names.filter((name) => IMAGE_FILE.test(name) && !used.has(name));
       if (unused.length > 0) await this.files.remove(unused);
     } catch (error) {
       console.warn('Could not remove unused images', error);

@@ -24,12 +24,14 @@ declare global {
  */
 export class Shell {
   readonly files = new Map<string, string>();
-  readonly exports: { readonly name: string; readonly mime: string; readonly text: string }[] = [];
+  /** parts 是网页分几次发来的内容，text 是接起来的完整文件。 */
+  readonly exports: { readonly name: string; readonly mime: string; readonly parts: readonly string[]; readonly text: string }[] = [];
   isDark: boolean | null = null;
   /** 返回错误说明时，这次操作失败。 */
   failure: (request: HostOperation) => string | null = () => null;
 
   private readonly page: Page;
+  private prepared: readonly string[] = [];
   /** 与真实外壳一样逐个执行。 */
   private queue: Promise<void> = Promise.resolve();
   private gate: Promise<void> = Promise.resolve();
@@ -103,8 +105,12 @@ export class Shell {
       case 'remove':
         for (const name of request.names) this.files.delete(name);
         return null;
+      case 'prepare':
+        this.prepared = request.isFirst ? [request.text] : [...this.prepared, request.text];
+        return null;
       case 'export':
-        this.exports.push({ name: request.name, mime: request.mime, text: request.text });
+        this.exports.push({ name: request.name, mime: request.mime, parts: this.prepared, text: this.prepared.join('') });
+        this.prepared = [];
         return true;
       case 'appearance':
         this.isDark = request.isDark;

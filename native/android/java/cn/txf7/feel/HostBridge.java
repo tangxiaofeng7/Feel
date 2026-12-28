@@ -13,22 +13,21 @@ import java.util.concurrent.Executors;
 
 /** 执行网页发来的操作。协议见 docs/ARCHITECTURE.md。 */
 final class HostBridge {
-    /** 需要界面参与的操作。 */
     interface Screen {
-        void exportFile(int id, String name, String mime, String text);
-
         void setAppearance(boolean isDark);
     }
 
     private final WebView webView;
     private final LibraryFiles files;
+    private final ExportedFile exported;
     private final Screen screen;
     /** 单线程，保证读写按网页发出的顺序执行。 */
     private final ExecutorService queue = Executors.newSingleThreadExecutor();
 
-    HostBridge(WebView webView, LibraryFiles files, Screen screen) {
+    HostBridge(WebView webView, LibraryFiles files, ExportedFile exported, Screen screen) {
         this.webView = webView;
         this.files = files;
+        this.exported = exported;
         this.screen = screen;
     }
 
@@ -86,12 +85,15 @@ final class HostBridge {
                 webView.post(() -> screen.setAppearance(isDark));
                 reply(id, true, null);
                 break;
+            case "prepare":
+                exported.append(request.getString("text"), request.getBoolean("isFirst"));
+                reply(id, true, null);
+                break;
             case "export":
                 String name = request.getString("name");
                 String mime = request.getString("mime");
-                String text = request.getString("text");
-                // 用户选好位置后由界面回复。
-                webView.post(() -> screen.exportFile(id, name, mime, text));
+                // 要打开系统界面。用户选好位置，写完之后才回复。
+                webView.post(() -> exported.begin(name, mime, (isSuccess, result) -> reply(id, isSuccess, result)));
                 break;
             default:
                 throw new JSONException("Unknown operation");

@@ -16,6 +16,8 @@ import { makeZip, readZip } from './zip.mjs';
 
 const MIN_SDK = 26;
 const TARGET_SDK = 36;
+/** 不依赖安卓系统的类，编译时直接在电脑上测试，见 test/android。 */
+const TESTED = ['LibraryFiles', 'PickedFiles', 'ExportedFile'];
 
 const isDebug = process.argv.includes('--debug');
 const source = join(root, 'native/android');
@@ -58,12 +60,13 @@ console.log('检查文件读写…');
 const tests = join(work, 'test-classes');
 run(java('javac'), [
   '-encoding', 'UTF-8', '-d', tests,
-  ...['LibraryFiles', 'PickedFiles'].map((name) => join(source, `java/cn/txf7/feel/${name}.java`)),
+  ...TESTED.map((name) => join(source, `java/cn/txf7/feel/${name}.java`)),
   ...await filesUnder(join(root, 'test/android')),
 ]);
-for (const name of ['LibraryFilesTest', 'PickedFilesTest']) {
+for (const name of TESTED.map((tested) => `${tested}Test`)) {
   run(java('java'), [
-    '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
+    // 手机上一个 App 能用的内存很少。限制在 64 MB，把大文件整个读进内存的写法会在这里出错。
+    '-Xmx64m', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
     '-cp', tests, `cn.txf7.feel.${name}`, join(work, 'test-data', name),
   ], { isUTF8: true });
 }

@@ -25,6 +25,9 @@ interface LibraryFiles {
 interface LibraryFilesModule {
   readonly LibraryFiles: new (filesDirectory: string) => LibraryFiles;
 }
+interface PickersModule {
+  saveDocument(context: object, name: string, parts: readonly Uint8Array[]): Promise<boolean>;
+}
 interface HostBridgeModule {
   readonly HostBridge: new (controller: object, context: object, setAppearance: (isDark: boolean) => void) => {
     postMessage(message: string): void;
@@ -75,15 +78,23 @@ async function open(t: TestContext) {
   return { module, directory, fileIo, files: new module.LibraryFiles(directory), folder: join(directory, 'library') };
 }
 
-/** 收集外壳回复给网页的内容。真正执行外壳生成的脚本，这样转义错误也能发现。 */
-async function openBridge(t: TestContext, saveDocument: () => Promise<boolean> = async () => true) {
+/**
+ * 收集外壳回复给网页的内容。真正执行外壳生成的脚本，这样转义错误也能发现。
+ * choose 代替系统的保存界面，返回用户选好的位置，取消时返回空列表。
+ */
+async function openBridge(t: TestContext, choose: () => Promise<string[]> = async () => []) {
   const opened = await open(t);
+  const kits = {
+    '@kit.CameraKit': {}, '@kit.MediaLibraryKit': {}, './LibraryFiles': opened.module,
+    '@kit.CoreFileKit': { picker: { DocumentSaveOptions: Object, DocumentViewPicker: class { save = choose; } } },
+  };
+  const pickers = await load('Pickers', kits) as PickersModule;
   const replies: unknown[][] = [];
   const appearances: boolean[] = [];
   const feelReply = (id: number, isSuccess: boolean, result: unknown) =>
     void replies.push([id, isSuccess, structuredClone(result)]);
   const { HostBridge } = await load('HostBridge', {
-    './LibraryFiles': opened.module, './Pickers': { saveDocument },
+    './LibraryFiles': opened.module, './Pickers': pickers,
   }) as HostBridgeModule;
   const controller = { runJavaScript: async (script: string) => void runInNewContext(script, { window: { feelReply } }) };
   const bridge = new HostBridge(controller, { filesDir: opened.directory }, (isDark) => void appearances.push(isDark));
@@ -177,11 +188,39 @@ test('鸿蒙：按网页发出的顺序执行，前一个失败不影响后面�
 });
 
 test('鸿蒙：等用户选择导出位置时，仍能保存数据', async (t) => {
-  let choose!: (isSaved: boolean) => void;
+  let choose!: (destinations: string[]) => void;
   const { send, waitFor } = await openBridge(t, () => new Promise((resolve) => { choose = resolve; }));
-  send({ id: 1, op: 'export', name: 'Feel.json', mime: 'application/json', text: '{}' });
-  send({ id: 2, op: 'write', name: NAME, text: '数据' });
-  assert.deepEqual(await waitFor(1), [[2, true, null]]);
-  choose(false);
-  assert.deepEqual((await waitFor(2))[1], [1, true, false], '用户取消时返回 false');
+  send({ id: 1, op: 'prepare', text: '{}', isFirst: true });
+  send({ id: 2, op: 'export', name: 'Feel.json', mime: 'application/json' });
+  send({ id: 3, op: 'write', name: NAME, text: '数据' });
+  assert.deepEqual(await waitFor(2), [[1, true, null], [3, true, null]]);
+  choose([]);
+  assert.deepEqual((await waitFor(3))[2], [2, true, false], '用户取消时返回 false');
+});
+
+test('鸿蒙：导出的文件由各段依次接成，不混入上一次的内容', async (t) => {
+  const { send, waitFor, directory } = await openBridge(t, async () => [join(directory, 'Feel.json')]);
+  const destination = join(directory, 'Feel.json');
+  writeFileSync(destination, '要覆盖的旧备份，比新的内容长');
+  send({ id: 1, op: 'prepare', text: '上次没有导出完的', isFirst: true });
+  send({ id: 2, op: 'prepare', text: '第一段🎧', isFirst: true });
+  send({ id: 3, op: 'prepare', text: '第二段', isFirst: false });
+  send({ id: 4, op: 'export', name: 'Feel.json', mime: 'application/json' });
+  assert.deepEqual((await waitFor(4))[3], [4, true, true]);
+  assert.equal(readFileSync(destination, 'utf8'), '第一段🎧第二段');
+});
+
+test('鸿蒙：没有内容时不能让用户保存空文件', async (t) => {
+  const { send, waitFor } = await openBridge(t, async () => assert.fail('不应该打开保存界面'));
+  send({ id: 1, op: 'export', name: 'Feel.json', mime: 'application/json' });
+  assert.deepEqual(await waitFor(1), [[1, false, 'Nothing to export']]);
+});
+
+test('鸿蒙：导出时空间不足会报错，不会说已经保存', async (t) => {
+  const { send, waitFor, directory, fileIo } = await openBridge(t, async () => [join(directory, 'Feel.json')]);
+  const write = fileIo.write;
+  fileIo.write = (fd, data) => write(fd, data, { length: 5 });
+  send({ id: 1, op: 'prepare', text: '完整的备份', isFirst: true });
+  send({ id: 2, op: 'export', name: 'Feel.json', mime: 'application/json' });
+  assert.deepEqual((await waitFor(2))[1], [2, false, 'Not enough storage']);
 });

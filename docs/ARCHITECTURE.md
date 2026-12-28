@@ -47,7 +47,8 @@ FileStore（src/data/files.ts）
 | `write` | `name`、`text` | `null` |
 | `list` | | 文件名数组 |
 | `remove` | `names` | `null` |
-| `export` | `name`、`mime`、`text` | `true`；用户取消时为 `false` |
+| `prepare` | `text`、`isFirst` | `null`。存下要导出的一段内容，接在前一段后面；`isFirst` 表示重新开始 |
+| `export` | `name`、`mime` | 导出刚才存下的内容，结果为 `true`；用户取消时为 `false` |
 | `appearance` | `isDark` | `null` |
 
 外壳必须保证：
@@ -56,6 +57,9 @@ FileStore（src/data/files.ts）
 - `write` 是原子的：先写临时文件，再改名。
 - 读写按发出的顺序执行。
 - **读取失败必须报告为失败，不能返回 `null`。** 否则网页会以为没有数据，用空数据覆盖原文件。
+- 导出的文件没有写完整时必须报告失败，否则用户会以为已经有了备份。安卓还会删除这个文件。
+
+备份分几次发给外壳，每次最多一张图片。图片多时整份有几百 MB，而安卓通常只给一个 App 192 到 256 MB 内存，放进一条消息就会超出。安卓外壳把收到的内容存成文件，用户选好位置后再复制过去：选择位置期间系统可能结束 App，重新打开后仍能写完。准备期间用户可能去了别的 App，系统会拦下这时打开的界面，所以等用户回来再打开保存界面。
 
 外壳收到系统返回键时，先调用 `window.feelBack()`。返回 `true` 表示网页关闭了一个弹出面板；否则返回上一页。
 

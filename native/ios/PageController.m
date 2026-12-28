@@ -11,6 +11,8 @@
     LibraryFiles *_files;
     /// 串行队列，保证读写按网页发出的顺序执行。
     dispatch_queue_t _queue;
+    /// 网页分几次发来的、要导出的内容。只在 _queue 上使用。
+    NSMutableData *_exported;
     BOOL _isDark;
 }
 
@@ -107,9 +109,13 @@
         BOOL isDark = [request[@"isDark"] boolValue];
         dispatch_async(dispatch_get_main_queue(), ^{ [self setAppearanceIsDark:isDark]; });
         result = NSNull.null;
+    } else if ([operation isEqual:@"prepare"]) {
+        if ([request[@"isFirst"] boolValue]) _exported = [NSMutableData data];
+        [_exported appendData:[request[@"text"] dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:YES]];
+        result = NSNull.null;
     } else if ([operation isEqual:@"export"]) {
         // 用户选好去向后再回复。
-        [self exportText:request[@"text"] name:request[@"name"] identifier:identifier];
+        [self exportFileNamed:request[@"name"] identifier:identifier];
         return;
     }
     if (result) [self reply:identifier isSuccess:YES result:result];
@@ -127,14 +133,16 @@
 }
 
 /// 打开系统分享面板，可存到“文件”、隔空投送或发给其他 App。
-- (void)exportText:(NSString *)text name:(NSString *)name identifier:(NSNumber *)identifier {
+- (void)exportFileNamed:(NSString *)name identifier:(NSNumber *)identifier {
+    NSData *content = _exported;
+    _exported = nil;
     NSFileManager *manager = NSFileManager.defaultManager;
     NSURL *folder = [manager.temporaryDirectory URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
     NSURL *file = [folder URLByAppendingPathComponent:name.lastPathComponent isDirectory:NO];
     NSError *error;
     if (![manager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:&error]
-        || ![text writeToURL:file atomically:YES encoding:NSUTF8StringEncoding error:&error]) {
-        [self reply:identifier isSuccess:NO result:error.localizedDescription];
+        || ![content writeToURL:file options:NSDataWritingAtomic error:&error]) {
+        [self reply:identifier isSuccess:NO result:error.localizedDescription ?: @"Nothing to export"];
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{

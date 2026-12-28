@@ -24,7 +24,7 @@ export class LibraryFiles {
     const path = this.pathOf(name);
     const temporary = path + TEMPORARY_SUFFIX;
     try {
-      await writeText(temporary, text);
+      await writeFile(temporary, [encode(text)]);
       await fileIo.rename(temporary, path);
     } catch (error) {
       // 没写完的文件占着空间，会让更小的保存也失败。
@@ -51,15 +51,20 @@ export class LibraryFiles {
   }
 }
 
-/** 覆盖写入整个文件，并确认已写到存储。 */
-export async function writeText(path: string, text: string): Promise<void> {
-  const bytes = new util.TextEncoder().encodeInto(text);
+export function encode(text: string): Uint8Array {
+  return new util.TextEncoder().encodeInto(text);
+}
+
+/** 依次写入各段，覆盖整个文件，并确认已写到存储。 */
+export async function writeFile(path: string, parts: Uint8Array[]): Promise<void> {
   const mode = fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC;
   const file = await fileIo.open(path, mode);
   try {
-    const written = await fileIo.write(file.fd, bytes.buffer, { length: bytes.length });
-    // 空间不足时可能只写进一部分，系统不会报错。
-    if (written < bytes.length) throw new Error('Not enough storage');
+    for (const bytes of parts) {
+      const written = await fileIo.write(file.fd, bytes.buffer, { length: bytes.length });
+      // 空间不足时可能只写进一部分，系统不会报错。
+      if (written < bytes.length) throw new Error('Not enough storage');
+    }
     await fileIo.fsync(file.fd);
   } finally {
     await fileIo.close(file);

@@ -14,12 +14,11 @@ const SIZES = [
 
 /** 逐个打开全部页面和面板，把每一处的问题都列出来。 */
 async function auditEveryScreen(app: App, t: Messages, audit: (page: Page) => Promise<string[]>): Promise<void> {
-  for (const { name, open, leavesChanges } of SCREENS) {
+  for (const { name, open, close = () => app.closeSheets() } of SCREENS) {
     await test.step(name, async () => {
       await open(app, t);
       expect.soft(await audit(app.page), name).toEqual([]);
-      if (leavesChanges) await app.restart();
-      else await app.closeSheets();
+      await close(app);
     });
   }
 }

@@ -12,6 +12,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.view.View;
 import android.view.Window;
@@ -25,14 +26,15 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executor;
 
 /** 显示网页界面，并提供网页做不到的能力：选图、拍照、保存文件、返回键。 */
-public final class MainActivity extends Activity implements HostBridge.Screen {
+public final class MainActivity extends Activity implements HostBridge.Screen, ExportedFile.Screen {
     private static final int PICK_FILE = 1;
     private static final int TAKE_PHOTO = 2;
     private static final int SAVE_FILE = 3;
@@ -46,31 +48,35 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     private HostBridge bridge;
     private PickedFiles pickedFiles;
     private Dialog waiting;
-    private PendingExport pendingExport;
-
-    private static final class PendingExport {
-        final int id;
-        final String text;
-
-        PendingExport(int id, String text) {
-            this.id = id;
-            this.text = text;
-        }
-    }
+    private ExportedFile exported;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Executor background = work -> new Thread(work).start();
         pickedFiles = new PickedFiles(CaptureProvider.directory(this),
-                work -> new Thread(work).start(), this::runOnUiThread, this::setWaiting, HeicPhotos::toJpeg);
+                background, this::runOnUiThread, this::setWaiting, HeicPhotos::toJpeg);
         pickedFiles.clear();
         // 0.2.0 把拍下的照片留在这里。
         new File(getCacheDir(), "capture.jpg").delete();
+        exported = new ExportedFile(new File(getFilesDir(), "export"), state != null, background, this);
         container = new FrameLayout(this);
         container.setOnApplyWindowInsetsListener((view, insets) -> avoidSystemBars(insets));
         setContentView(container);
         setAppearance(true);
         openPage();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        exported.setInFront(true);
+    }
+
+    @Override
+    protected void onPause() {
+        exported.setInFront(false);
+        super.onPause();
     }
 
     @Override
@@ -124,7 +130,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
                 return true;
             }
         });
-        bridge = new HostBridge(webView, new LibraryFiles(new File(getFilesDir(), "library")), this);
+        bridge = new HostBridge(webView, new LibraryFiles(new File(getFilesDir(), "library")), exported, this);
         webView.addJavascriptInterface(bridge, "feelHost");
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         container.addView(webView);
@@ -133,6 +139,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
 
     private void closePage() {
         pickedFiles.cancel();
+        exported.forgetPage();
         bridge.close();
         container.removeView(webView);
         webView.destroy();
@@ -199,20 +206,16 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     }
 
     @Override
-    public void exportFile(int id, String name, String mime, String text) {
-        if (pendingExport != null) {
-            bridge.reply(id, false, "Another export is in progress");
-            return;
-        }
-        pendingExport = new PendingExport(id, text);
-        Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+    public boolean chooseLocation(String name, String mime) {
+        return open(new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(mime)
-                .putExtra(Intent.EXTRA_TITLE, name);
-        if (!open(save, SAVE_FILE)) {
-            pendingExport = null;
-            bridge.reply(id, false, "No app can save files");
-        }
+                .putExtra(Intent.EXTRA_TITLE, name), SAVE_FILE);
+    }
+
+    @Override
+    public void showFailure(String reason) {
+        runOnUiThread(() -> Toast.makeText(this, getString(R.string.export_failed, reason), Toast.LENGTH_LONG).show());
     }
 
     @Override
@@ -221,7 +224,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
         Uri chosen = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == PICK_FILE) receiveFile(chosen);
         if (request == TAKE_PHOTO) receiveFile(result == RESULT_OK ? CaptureProvider.PHOTO : null);
-        if (request == SAVE_FILE) finishExport(chosen);
+        if (request == SAVE_FILE) exported.receive(chosen == null ? null : new ChosenDocument(chosen));
     }
 
     private boolean open(Intent intent, int request) {
@@ -266,25 +269,25 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
         waiting.show();
     }
 
-    private void finishExport(Uri destination) {
-        PendingExport export = pendingExport;
-        pendingExport = null;
-        // App 在保存界面打开期间被系统结束时，没有等待中的导出。
-        if (export == null) return;
-        if (destination == null) {
-            bridge.reply(export.id, true, false);
-            return;
+    private final class ChosenDocument implements ExportedFile.Destination {
+        private final Uri uri;
+
+        ChosenDocument(Uri uri) {
+            this.uri = uri;
         }
-        HostBridge target = bridge;
-        new Thread(() -> {
+
+        @Override
+        public OutputStream open() throws IOException {
             // "wt"：覆盖已有文件时先清空，避免留下旧内容的尾部。
-            try (OutputStream output = getContentResolver().openOutputStream(destination, "wt")) {
-                output.write(export.text.getBytes(StandardCharsets.UTF_8));
-                target.reply(export.id, true, true);
-            } catch (IOException | RuntimeException error) {
-                target.reply(export.id, false, String.valueOf(error.getMessage()));
-            }
-        }).start();
+            OutputStream output = getContentResolver().openOutputStream(uri, "wt");
+            if (output == null) throw new IOException("Could not open the chosen file");
+            return output;
+        }
+
+        @Override
+        public void delete() throws IOException {
+            DocumentsContract.deleteDocument(getContentResolver(), uri);
+        }
     }
 
     // endregion

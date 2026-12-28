@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { decodeBackup, encodeBackup } from '../../src/core/backup.ts';
+import { decodeBackup, encodeBackup, type BackupDocument } from '../../src/core/backup.ts';
 import {
   createExpense, createUsage, newId, PRESET_CATEGORIES, presetCategoryId, totalExpenses, usageCount, type Asset,
 } from '../../src/core/models.ts';
@@ -12,7 +12,7 @@ import {
 } from '../../src/data/library-file.ts';
 import { Library, TRASH_RETENTION_DAYS } from '../../src/data/library.ts';
 import { sampleAssets } from '../../src/data/samples.ts';
-import { day, dec, makeAsset } from '../core/support.ts';
+import { collect, day, dec, makeAsset } from '../core/support.ts';
 
 const today = day('2024-06-01');
 const photo = 'data:image/png;base64,iVBORw0KGgo=';
@@ -33,6 +33,9 @@ const only = (): Asset => {
 };
 const assetBy = (id: string): Asset => library.state.assets.find((asset) => asset.id === id)!;
 const reopen = async () => (await loadLibrary(files)).state;
+const readBack = async (parts: AsyncIterable<string>): Promise<BackupDocument> =>
+  decodeBackup((await collect(parts)).join(''));
+const makeBackup = () => readBack(library.exportBackup());
 const imageFiles = () => [...files.files.keys()].filter((name) => name.startsWith('image-'));
 
 beforeEach(() => {
@@ -219,19 +222,19 @@ test('复制不带费用、使用记录和退役信息', async () => {
 
 test('备份可以恢复到清空后的数据', async () => {
   await library.create(richAsset(), photo);
-  const original = await library.makeBackup();
+  const original = await makeBackup();
   await library.deleteEverything();
   assert.equal(library.state.assets.length, 0);
   assert.equal(imageFiles().length, 0, '清空后不留图片');
   assert.ok(!files.files.get(PREVIOUS_FILE)?.includes('相机'), '清空后不留旧数据');
-  await library.replaceAll(decodeBackup(encodeBackup(original)));
-  const restored = await library.makeBackup();
+  await library.replaceAll(original);
+  const restored = await makeBackup();
   assert.deepEqual({ ...restored, exportedAt: '' }, { ...original, exportedAt: '' });
 });
 
 test('覆盖导入会移除多余物品并还原改动', async () => {
   await library.create(richAsset());
-  const backup = await library.makeBackup();
+  const backup = await makeBackup();
   await library.update(only().id, (asset) => ({ ...asset, name: '改过的名字' }));
   await library.create(makeAsset('多余'));
   await library.replaceAll(backup);
@@ -240,7 +243,7 @@ test('覆盖导入会移除多余物品并还原改动', async () => {
 
 test('合并导入保留本地较新的版本、设置和分类', async () => {
   await library.create(richAsset());
-  const backup = await library.makeBackup();
+  const backup = await makeBackup();
   await library.update(only().id, (asset) => ({ ...asset, name: '本地较新' }));
   await library.create(makeAsset('仅本地'));
   await library.updateSettings({ theme: 'light' });
@@ -312,10 +315,74 @@ test('改完立刻复制或导出，用的是改动之后的内容', async () =>
   const [, copyID, backup] = await Promise.all([
     library.update(id, (asset) => ({ ...asset, name: '新名称' })),
     library.duplicate(id, (name) => `${name} 副本`),
-    library.makeBackup(),
+    makeBackup(),
   ]);
   assert.equal(assetBy(copyID).name, '新名称 副本');
   assert.deepEqual(backup.assets.map((asset) => asset.name), ['新名称', '新名称 副本']);
+});
+
+test('导出期间换图片、删物品，备份仍是开始时的完整内容', async () => {
+  await library.create(richAsset(), photo);
+  await library.create(makeAsset('另一件'), 'data:image/jpeg;base64,/9j/4AAQ');
+  const before = library.state;
+  const parts: string[] = [];
+  for await (const part of library.exportBackup()) {
+    parts.push(part);
+    if (parts.length > 1) continue;
+    // 图片还没有读取。连续保存两次，旧图片就不再需要用于恢复了。
+    await library.update(before.assets[0]!.id, (asset) => asset, null);
+    await library.moveToTrash(before.assets[1]!.id);
+    await library.deletePermanently([before.assets[1]!.id]);
+    await library.updateSettings({ theme: 'light' });
+  }
+  const backup = decodeBackup(parts.join(''));
+  assert.deepEqual(backup.assets, before.assets);
+  assert.deepEqual([...backup.images.values()], ['iVBORw0KGgo=', '/9j/4AAQ']);
+  assert.deepEqual(imageFiles(), [], '导出完就删掉，不等下次保存：用户以为照片已经不在手机上了');
+});
+
+test('刚打开就导出，不会删掉恢复时可能要用的图片', async () => {
+  await library.create(richAsset(), photo);
+  await library.update(only().id, (asset) => asset, 'data:image/jpeg;base64,/9j/4AAQ');
+  const saved = imageFiles();
+  assert.equal(saved.length, 2, '上一次保存的内容仍引用旧图片');
+  library = new Library(files, await reopen());
+  await makeBackup();
+  assert.deepEqual(imageFiles(), saved);
+});
+
+test('导出完清理图片时，不会删掉正在保存的新图片', async () => {
+  await library.create(richAsset(), photo);
+  const write = files.write.bind(files);
+  let finishSaving = (): void => undefined;
+  files.write = async (name, content) => {
+    if (name === LIBRARY_FILE) await new Promise<void>((resolve) => { finishSaving = resolve; });
+    return write(name, content);
+  };
+  const parts = library.exportBackup();
+  await parts.next();
+  // 新图片已经写入，引用它的内容还没有写完。这时导出结束了。
+  const newPhoto = 'data:image/jpeg;base64,/9j/4AAQ';
+  const saving = library.update(only().id, (asset) => asset, newPhoto);
+  const exporting = collect(parts);
+  await new Promise(setImmediate);
+  finishSaving();
+  await Promise.all([saving, exporting]);
+  assert.equal(await library.image(only().id), newPhoto);
+});
+
+test('导出时一次只读取一张图片，不会把全部图片同时放进内存', async () => {
+  for (const name of ['甲', '乙', '丙']) await library.create(makeAsset(name), photo);
+  const read = files.read.bind(files);
+  let unsent = 0;
+  let most = 0;
+  files.read = async (name) => {
+    unsent += 1;
+    most = Math.max(most, unsent);
+    return read(name);
+  };
+  for await (const part of library.exportBackup()) if (part.includes('iVBOR')) unsent -= 1;
+  assert.deepEqual([most, unsent], [1, 0]);
 });
 
 // 写入的内容下次必须能读出来
@@ -323,7 +390,7 @@ test('改完立刻复制或导出，用的是改动之后的内容', async () =>
 test('覆盖导入没有设置的备份后，默认分类不会指向不存在的分类', async () => {
   await library.saveCategory(null, instrument);
   const custom = library.state.categories.at(-1)!.id;
-  const backup = { ...await library.makeBackup(), settings: null, categories: PRESET_CATEGORIES };
+  const backup = { ...await makeBackup(), settings: null, categories: PRESET_CATEGORIES };
   await library.updateSettings({ defaultCategoryID: custom });
   await library.replaceAll(backup);
   assert.equal(library.state.settings.defaultCategoryID, null);
@@ -346,9 +413,9 @@ test('保存前先读一遍，读不回来的内容不会写入', async () => {
 });
 
 test('备份里的排序值再极端，之后也能继续新增物品和分类', async () => {
-  const extreme = { ...await library.makeBackup(), assets: [makeAsset('极端', { sortWeight: -Number.MAX_SAFE_INTEGER })] };
+  const extreme = { ...await makeBackup(), assets: [makeAsset('极端', { sortWeight: -Number.MAX_SAFE_INTEGER })] };
   const categories = extreme.categories.map((category) => ({ ...category, sortOrder: Number.MAX_SAFE_INTEGER }));
-  await library.replaceAll(decodeBackup(encodeBackup({ ...extreme, categories })));
+  await library.replaceAll(await readBack(encodeBackup({ ...extreme, categories })));
   await library.create(makeAsset('新物品'));
   await library.saveCategory(null, instrument);
   const { assets, categories: saved } = await reopen();
@@ -363,7 +430,7 @@ test('会让数据无法读取的操作被拒绝，已有数据不变', async ()
   // 分类不存在、退役早于购入、费用编号与本地物品重复。
   await assert.rejects(library.update(id, (asset) => ({ ...asset, categoryID: newId() })));
   await assert.rejects(library.retire(id, day('2000-01-01')));
-  const backup = await library.makeBackup();
+  const backup = await makeBackup();
   await assert.rejects(library.merge({ ...backup, assets: [makeAsset('冲突', { expenses })] }));
   assert.equal(library.state, before);
   assert.deepEqual(await reopen(), before);

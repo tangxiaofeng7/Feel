@@ -16,11 +16,12 @@ final class Checks {
         if (!Objects.equals(expected, actual)) throw new AssertionError(label + "：预期 " + expected + "，得到 " + actual);
     }
 
-    static void expectFailure(String label, Action action) {
+    /** 返回得到的错误。 */
+    static IOException expectFailure(String label, Action action) {
         try {
             action.run();
         } catch (IOException expected) {
-            return;
+            return expected;
         }
         throw new AssertionError(label);
     }

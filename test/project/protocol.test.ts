@@ -11,7 +11,8 @@ const OPERATIONS = {
   write: { name: true, text: true },
   list: {},
   remove: { names: true },
-  export: { name: true, mime: true, text: true },
+  prepare: { text: true, isFirst: true },
+  export: { name: true, mime: true },
   appearance: { isDark: true },
 } as const satisfies { readonly [Name in HostOperation['op']]: Readonly<Record<ParametersOf<Name>, true>> };
 

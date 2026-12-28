@@ -8,7 +8,7 @@ import {
 } from '../../src/core/models.ts';
 import { INTEGER_LIMIT } from '../../src/core/reader.ts';
 import { DEFAULT_SETTINGS, readSettings } from '../../src/core/settings.ts';
-import { day, dec, makeAsset, portfolio } from './support.ts';
+import { collect, day, dec, makeAsset, portfolio } from './support.ts';
 
 const camera = presetCategoryId('camera');
 const rich = makeAsset('相机, "旧"', {
@@ -25,10 +25,24 @@ const backup: BackupDocument = {
   categories: PRESET_CATEGORIES, assets: [rich, simple], images: new Map([[rich.id, 'AAEC/w==']]),
 };
 
-test('备份往返无损', () => assert.deepEqual(decodeBackup(encodeBackup(backup)), backup));
+const textOf = async (document: BackupDocument) => (await collect(encodeBackup(document))).join('');
 
-test('金额以字符串保存', () => {
-  const json = encodeBackup(backup);
+test('备份往返无损', async () => {
+  assert.deepEqual(decodeBackup(await textOf(backup)), backup);
+  const withoutImages = { ...backup, images: new Map() };
+  assert.deepEqual(decodeBackup(await textOf(withoutImages)), withoutImages);
+});
+
+test('每张图片单独一段：图片多时整份有几百 MB，手机放不进一条消息', async () => {
+  const images = new Map([[rich.id, 'AAEC/w=='], [simple.id, 'iVBORw0K']]);
+  const parts = await collect(encodeBackup({ ...backup, images }));
+  const imagesIn = (part: string) => [...images.values()].filter((data) => part.includes(data));
+  assert.deepEqual(parts.map(imagesIn).filter((found) => found.length > 0), [['AAEC/w=='], ['iVBORw0K']]);
+  assert.deepEqual(decodeBackup(parts.join('')).images, images);
+});
+
+test('金额以字符串保存', async () => {
+  const json = await textOf(backup);
   assert.ok(json.includes('"purchasePrice": "7499.99"'));
   assert.ok(json.includes('"purchaseDay": "2024-01-01"'));
 });
@@ -49,23 +63,23 @@ test('拒绝其他文件和更新的版本', () => {
   failsWith('unreadable', '{"format":"feel.backup","version":1}');
 });
 
-test('拒绝不一致或无效的内容', () => {
-  const broken = (fields: Partial<BackupDocument>) => encodeBackup({ ...backup, ...fields });
+test('拒绝不一致或无效的内容', async () => {
+  const broken = (fields: Partial<BackupDocument>) => textOf({ ...backup, ...fields });
   const withSimple = (fields: Partial<Asset>) => broken({ assets: [rich, { ...simple, ...fields }] });
-  failsWith('duplicateIdentifier', broken({ assets: [rich, simple, rich] }));
-  failsWith('duplicateIdentifier', withSimple({ expenses: rich.expenses }));
-  failsWith('brokenReference', broken({ categories: [] }));
-  failsWith('brokenReference', broken({ images: new Map([[newId(), 'AAAA']]) }));
-  failsWith('unreadable', broken({ images: new Map([[rich.id, '不是图片']]) }));
-  failsWith('invalidAsset', withSimple({ purchasePrice: dec(-1) }), '简单');
-  failsWith('invalidAsset', withSimple({ initialUsageCount: -1 }), '简单');
-  failsWith('invalidAsset', withSimple({ status: 'retired' }), '简单');
-  failsWith('invalidAsset', withSimple({ status: 'sold', soldDay: day('2023-01-01') }), '简单');
-  failsWith('unreadable', withSimple({ purchaseDay: '2023-02-29' as Asset['purchaseDay'] }));
+  failsWith('duplicateIdentifier', await broken({ assets: [rich, simple, rich] }));
+  failsWith('duplicateIdentifier', await withSimple({ expenses: rich.expenses }));
+  failsWith('brokenReference', await broken({ categories: [] }));
+  failsWith('brokenReference', await broken({ images: new Map([[newId(), 'AAAA']]) }));
+  failsWith('unreadable', await broken({ images: new Map([[rich.id, '不是图片']]) }));
+  failsWith('invalidAsset', await withSimple({ purchasePrice: dec(-1) }), '简单');
+  failsWith('invalidAsset', await withSimple({ initialUsageCount: -1 }), '简单');
+  failsWith('invalidAsset', await withSimple({ status: 'retired' }), '简单');
+  failsWith('invalidAsset', await withSimple({ status: 'sold', soldDay: day('2023-01-01') }), '简单');
+  failsWith('unreadable', await withSimple({ purchaseDay: '2023-02-29' as Asset['purchaseDay'] }));
 });
 
-test('极端内容导入后不会无法保存或拖慢计算', () => {
-  const text = encodeBackup(backup);
+test('极端内容导入后不会无法保存或拖慢计算', async () => {
+  const text = await textOf(backup);
   const withText = (from: string, to: string) => {
     assert.ok(text.includes(from), from);
     return text.replace(from, to);

@@ -16,6 +16,11 @@ export interface BackupDocument {
   readonly images: ReadonlyMap<string, string>;
 }
 
+/** 要写进备份文件的内容。图片可以一边读取一边给出。 */
+export interface BackupSource extends Omit<BackupDocument, 'images'> {
+  readonly images: Iterable<readonly [string, string]> | AsyncIterable<readonly [string, string]>;
+}
+
 export type BackupProblem =
   | 'unreadable' | 'notFeelBackup' | 'newerVersion' | 'duplicateIdentifier' | 'brokenReference' | 'invalidAsset';
 
@@ -31,14 +36,20 @@ export class BackupError extends Error {
   }
 }
 
-export function encodeBackup(document: BackupDocument): string {
-  const content = {
-    format: FORMAT_NAME,
-    version: BACKUP_VERSION,
-    ...document,
-    images: [...document.images].map(([assetID, data]) => ({ assetID, data })),
-  };
-  return JSON.stringify(content, null, 2);
+/**
+ * 分段给出备份文件的内容，每张图片单独一段。
+ * 图片多时整份有几百 MB，手机一次放不下，也放不进发给外壳的一条消息。
+ */
+export async function* encodeBackup({ images, ...content }: BackupSource): AsyncGenerator<string> {
+  const text = JSON.stringify({ format: FORMAT_NAME, version: BACKUP_VERSION, ...content }, null, 2);
+  // 去掉末尾的换行和“}”，接着写图片。
+  yield `${text.slice(0, -2)},\n  "images": [`;
+  let separator = '\n    ';
+  for await (const [assetID, data] of images) {
+    yield separator + JSON.stringify({ assetID, data });
+    separator = ',\n    ';
+  }
+  yield '\n  ]\n}';
 }
 
 /** 解码并完整校验。只要抛出 BackupError，调用方就不应改动任何现有数据。 */

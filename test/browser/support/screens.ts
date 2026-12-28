@@ -50,8 +50,8 @@ export const EXTREME: SavedData = {
 export interface Screen {
   readonly name: string;
   readonly open: (app: App, t: Messages) => Promise<void>;
-  /** 留下了未保存的修改，要重新打开 App 才能去别的页面。 */
-  readonly leavesChanges?: boolean;
+  /** 检查完之后怎样才能去别的页面。默认关闭所有面板。 */
+  readonly close?: (app: App) => Promise<void>;
 }
 
 const sheet = (name: string, route: string, open: (app: App, t: Messages) => Promise<void>): Screen => ({
@@ -62,6 +62,8 @@ const sheet = (name: string, route: string, open: (app: App, t: Messages) => Pro
     await expect(app.sheet).toBeVisible();
   },
 });
+/** 留下了未保存的修改，会拦住离开。 */
+const restart = (app: App) => app.restart();
 const inMenu = (choose: (t: Messages) => string) => async (app: App, t: Messages) => {
   await app.button(t.common.more).click();
   await app.sheet.getByRole('button', { name: choose(t), exact: true }).click();
@@ -102,7 +104,7 @@ export const SCREENS: readonly Screen[] = [
       await app.page.locator('textarea').fill('x');
       await app.button(t.common.back).click();
     }),
-    leavesChanges: true,
+    close: restart,
   },
   sheet('新增分类', 'categories', click((t) => t.category.add)),
   sheet('编辑分类', 'categories', (app) => app.page.locator('button.row').nth(9).click()),
@@ -115,6 +117,16 @@ export const SCREENS: readonly Screen[] = [
   sheet('再次确认清空', 'backup', click((t) => t.backup.erase, (t) => t.backup.eraseContinue)),
   sheet('删除示例', 'backup', (app, t) => app.button(t.sample.deleteAction(1)).click()),
   sheet('错误提示', 'backup', (app) => chooseFile(app, 'x.json', 'not json')),
+  {
+    name: '正在导出',
+    open: async (app, t) => {
+      await app.goTo('backup');
+      app.shell.pause();
+      await app.button(t.backup.exportJSON).click();
+      await expect(app.content).toContainText(t.common.loading);
+    },
+    close: (app) => app.shell.resume(),
+  },
   sheet('导入预览', 'backup', async (app, t) => chooseFile(app, 'backup.json', await exportBackup(app, t))),
   sheet('覆盖导入', 'backup', async (app, t) => {
     await chooseFile(app, 'backup.json', await exportBackup(app, t));
@@ -127,6 +139,6 @@ export const SCREENS: readonly Screen[] = [
       await app.button(t.image.crop).click();
       await expect(app.page.locator('.crop-frame img')).toBeVisible();
     }),
-    leavesChanges: true,
+    close: restart,
   },
 ];

@@ -18,6 +18,8 @@ async function open(install: (postMessage: (text: string) => void) => object) {
   return { host, sent, reply: window.feelReply! };
 }
 const android = () => open((postMessage) => ({ feelHost: { postMessage } }));
+/** 等网页处理完收到的回复。 */
+const settled = () => new Promise(setImmediate);
 
 test('按编号对应回复，不要求先后顺序', async () => {
   const { host, sent, reply } = await android();
@@ -55,12 +57,56 @@ test('苹果外壳使用 webkit.messageHandlers', async () => {
   assert.deepEqual(sent, [{ id: 1, op: 'appearance', isDark: true }]);
 });
 
-test('导出时返回用户是否真的保存了', async () => {
+test('导出的内容分段发送，存好一段才取下一段，最后返回用户是否真的保存了', async () => {
   const { host, sent, reply } = await android();
-  const exporting = host.exportFile('Feel.csv', 'text/csv', 'a,b');
-  assert.deepEqual(sent, [{ id: 1, op: 'export', name: 'Feel.csv', mime: 'text/csv', text: 'a,b' }]);
-  reply(1, true, false);
+  const taken: string[] = [];
+  async function* parts() {
+    for (const text of ['a,', 'b']) {
+      taken.push(text);
+      yield text;
+    }
+  }
+  const exporting = host.exportFile('Feel.csv', 'text/csv', parts());
+  await settled();
+  assert.deepEqual(sent, [{ id: 1, op: 'prepare', text: 'a,', isFirst: true }]);
+  assert.deepEqual(taken, ['a,'], '不能把全部图片同时放进内存');
+  reply(1, true, null);
+  await settled();
+  assert.deepEqual(sent.slice(1), [{ id: 2, op: 'prepare', text: 'b', isFirst: false }]);
+  reply(2, true, null);
+  await settled();
+  assert.deepEqual(sent.slice(2), [{ id: 3, op: 'export', name: 'Feel.csv', mime: 'text/csv' }]);
+  reply(3, true, false);
   assert.equal(await exporting, false);
+});
+
+test('有一段没有存好就停止，不会让用户保存不完整的文件', async () => {
+  const { host, sent, reply } = await android();
+  const exporting = host.exportFile('Feel.csv', 'text/csv', ['a,', 'b']);
+  await settled();
+  reply(1, false, 'No space left on device');
+  await assert.rejects(exporting, /No space left/);
+  assert.equal(sent.length, 1);
+});
+
+test('还没存好又导出一次时，两次的内容不会混在一起，以后一次为准', async () => {
+  // 前一次还剩一段没有发，或者正在存最后一段。
+  for (const rest of [['乙'], []]) {
+    const { host, sent, reply } = await android();
+    const first = host.exportFile('1.csv', 'text/csv', ['甲', ...rest]);
+    await settled();
+    const second = host.exportFile('2.csv', 'text/csv', ['丙', '丁']);
+    for (let id = 1; id <= 4; id += 1) {
+      await settled();
+      reply(id, true, id === 4);
+    }
+    assert.deepEqual(sent, [
+      { id: 1, op: 'prepare', text: '甲', isFirst: true },
+      { id: 2, op: 'prepare', text: '丙', isFirst: true }, { id: 3, op: 'prepare', text: '丁', isFirst: false },
+      { id: 4, op: 'export', name: '2.csv', mime: 'text/csv' },
+    ]);
+    assert.deepEqual(await Promise.all([first, second]), [false, true]);
+  }
 });
 
 test('不在外壳里时不发送任何消息', async () => {

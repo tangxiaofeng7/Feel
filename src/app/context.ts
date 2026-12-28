@@ -17,7 +17,7 @@ import { useStore, type Store } from './store.ts';
 /** 界面共用的数据、计算口径和操作。 */
 export interface AppContext {
   /** 只提供读取。写入数据要通过 perform，失败时才会有提示。 */
-  readonly library: Pick<Library, 'image' | 'makeBackup'>;
+  readonly library: Pick<Library, 'image' | 'exportBackup'>;
   readonly state: LibraryState;
   readonly today: Day;
   readonly portfolio: PortfolioCalculator;

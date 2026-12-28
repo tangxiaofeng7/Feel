@@ -22,6 +22,13 @@ export function makeAsset(name = '物品', fields: Partial<Asset> = {}): Asset {
   });
 }
 
+/** 依次取出分段给出的内容。 */
+export async function collect(parts: AsyncIterable<string>): Promise<string[]> {
+  const collected: string[] = [];
+  for await (const part of parts) collected.push(part);
+  return collected;
+}
+
 export function portfolio(settings: Partial<AppSettings> = {}): PortfolioCalculator {
   return new PortfolioCalculator({ ...DEFAULT_SETTINGS, ...settings });
 }

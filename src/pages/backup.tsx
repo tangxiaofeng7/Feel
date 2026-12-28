@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { reasonOf, useApp } from '../app/context.ts';
-import { BackupError, decodeBackup, encodeBackup, planMerge, type BackupDocument } from '../core/backup.ts';
+import { BackupError, decodeBackup, planMerge, type BackupDocument } from '../core/backup.ts';
 import { exportCsv } from '../core/csv.ts';
 import { sampleAssets } from '../data/samples.ts';
 import { t } from '../i18n/index.ts';
@@ -14,20 +14,31 @@ export function BackupPage() {
   const { library, perform, showNotice, state, today } = app;
   const [incoming, setIncoming] = useState<BackupDocument | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [exporting, setExporting] = useState<string | null>(null);
   const samples = state.assets.filter((asset) => asset.isSample).length;
 
-  const share = async (name: string, mime: string, makeText: () => Promise<string>) => {
+  const share = async (name: string, mime: string, parts: readonly string[] | AsyncIterable<string>) => {
+    setExporting(mime);
     try {
-      await exportFile(name, mime, await makeText());
+      await exportFile(name, mime, parts);
     } catch (error) {
       showNotice({ title: t.error.title, message: t.backup.exportFailed(reasonOf(error)) });
+    } finally {
+      setExporting(null);
     }
   };
-  const exportJson = () => share(`Feel-${today}.json`, 'application/json', async () => encodeBackup(await library.makeBackup()));
-  const exportList = () => share(`Feel-${today}.csv`, 'text/csv', async () =>
+  const exportJson = () => share(`Feel-${today}.json`, 'application/json', library.exportBackup());
+  const exportList = () => share(`Feel-${today}.csv`, 'text/csv', [
     exportCsv(state.assets, today, app.calculator, {
       headers: csvHeaders(), status: statusTitle, mode: modeTitle, categoryNames: app.categoryNames,
     }),
+  ]);
+  /** 图片多时要等几秒。期间不能再点，点过的一行显示正在处理。 */
+  const exportRow = (mime: string, label: string, onClick: () => Promise<void>) => (
+    <button type="button" class="row" disabled={exporting !== null} onClick={onClick}>
+      <span class="row-text">{label}</span>
+      {exporting === mime ? <span class="value muted small">{t.common.loading}</span> : <Icon name="chevron" size={18} />}
+    </button>
   );
   const open = async (event: Event) => {
     const input = event.currentTarget as HTMLInputElement;
@@ -54,13 +65,11 @@ export function BackupPage() {
   return (
     <Page title={t.settings.backup} showsBack>
       <Card>
-        <button type="button" class="row" onClick={exportJson}>
-          <span class="row-text">{t.backup.exportJSON}</span><Icon name="chevron" size={18} />
-        </button>
-        <button type="button" class="row" onClick={exportList}>
-          <span class="row-text">{t.backup.exportCSV}</span><Icon name="chevron" size={18} />
-        </button>
+        {exportRow('application/json', t.backup.exportJSON, exportJson)}
+        {exportRow('text/csv', t.backup.exportCSV, exportList)}
         <p class="muted small">{t.backup.exportHint}</p>
+        {/* 读屏软件不会朗读按钮里文字的变化。 */}
+        <p class="visually-hidden" role="status">{exporting !== null && t.common.loading}</p>
       </Card>
       <Card>
         <label class="row">

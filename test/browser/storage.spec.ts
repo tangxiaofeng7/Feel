@@ -5,6 +5,14 @@ import { asset, idOf, store, TYPICAL } from './support/data.ts';
 // 数据安全：读写失败、文件损坏，以及备份和恢复。
 
 const LIBRARY = 'library.json';
+const photo = `data:image/jpeg;base64,${readFileSync('test/browser/support/photo.jpg').toString('base64')}`;
+
+const exported = async (app: App, button: string): Promise<string> => {
+  const count = app.shell.exports.length;
+  await app.button(button).click();
+  await expect.poll(() => app.shell.exports.length).toBe(count + 1);
+  return app.shell.exports.at(-1)!.text;
+};
 
 test.describe('手机无法读写文件时', () => {
   // 打开 App 之前就要设置好失败，因此不使用 app。
@@ -70,8 +78,36 @@ test.describe('备份里有不认识的分类代号时', () => {
   });
 });
 
+test.describe('导出带有很多图片的备份', () => {
+  const data = photo.slice(photo.indexOf(',') + 1);
+  test.use({ saved: { assets: TYPICAL, images: { [idOf(1)]: photo, [idOf(2)]: photo, [idOf(3)]: photo } } });
+  const imagesIn = (text: string) => text.split(data).length - 1;
+
+  // 安卓给一个 App 的内存通常只有 192 到 256 MB。整份内容放进一条消息，二十几张图片就会超出，点了导出没有任何反应。
+  test('分几次交给手机，每次最多一张图片', async ({ app, shell }) => {
+    await app.goTo('backup');
+    const text = await exported(app, '导出完整备份（JSON）');
+    expect(shell.exports[0]!.parts.map(imagesIn).filter((count) => count > 0)).toEqual([1, 1, 1]);
+    expect(imagesIn(text)).toBe(3);
+  });
+
+  test('期间显示正在处理，不能重复点击；中途失败时说明原因，之后可以重试', async ({ app, shell }) => {
+    await app.goTo('backup');
+    shell.pause();
+    await app.button('导出完整备份（JSON）').click();
+    await expect(app.content).toContainText('正在处理…');
+    await expect(app.button('导出物品清单（CSV）')).toBeDisabled();
+    shell.failure = (request) => (request.op === 'prepare' && !request.isFirst ? 'No space left on device' : null);
+    await shell.resume();
+    await expect(app.sheet).toContainText('导出失败：No space left on device');
+    await app.button('好').click();
+    expect(shell.exports).toHaveLength(0);
+    shell.failure = () => null;
+    expect(imagesIn(await exported(app, '导出完整备份（JSON）'))).toBe(3);
+  });
+});
+
 test.describe('备份与恢复', () => {
-  const photo = `data:image/jpeg;base64,${readFileSync('test/browser/support/photo.jpg').toString('base64')}`;
   test.use({
     saved: {
       assets: TYPICAL.map((asset) => (asset.name === '沙发' ? { ...asset, name: '沙发,"旧"', note: '=1+1' } : asset)),
@@ -79,12 +115,6 @@ test.describe('备份与恢复', () => {
     },
   });
 
-  const exported = async (app: App, button: string): Promise<string> => {
-    const count = app.shell.exports.length;
-    await app.button(button).click();
-    await expect.poll(() => app.shell.exports.length).toBe(count + 1);
-    return app.shell.exports.at(-1)!.text;
-  };
   const importFile = (app: App, text: string) => app.field('从备份恢复')
     .setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text) });
   const without = (text: string, key: string): unknown => ({ ...JSON.parse(text) as object, [key]: null });
