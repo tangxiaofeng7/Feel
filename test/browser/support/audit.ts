@@ -104,7 +104,9 @@ export function auditLayout(page: Page): Promise<string[]> {
         const isClipping = style.overflowX !== 'visible';
         if (isClipping && style.textOverflow === 'ellipsis') {
           visible = { left: Math.max(left, start), right: Math.min(right, end) };
-          if (visible.right - visible.left < Math.min(right - left, legibleWidth(parent))) problems.add(`文字被截断得太短：${label}`);
+          // 方框与文字一样宽时，取整后可能差不到 1 像素。
+          const shortest = Math.min(right - left, legibleWidth(parent)) - 1;
+          if (visible.right - visible.left < shortest) problems.add(`文字被截断得太短：${label}`);
           break;
         }
         // 窄屏上可以用手指横向滑动。

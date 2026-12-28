@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -28,6 +29,8 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     private static final int PICK_FILE = 1;
     private static final int TAKE_PHOTO = 2;
     private static final int SAVE_FILE = 3;
+    /** 系统字号为标准大小时，网页里 1rem 对应的像素数。 */
+    private static final int BASE_FONT_SIZE = 16;
 
     private FrameLayout container;
     private WebView webView;
@@ -62,6 +65,12 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
         super.onDestroy();
     }
 
+    @Override
+    public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        followFontScale(configuration);
+    }
+
     /** 先交给网页关闭弹出面板，再返回上一页，最后退到后台。 */
     @Override
     public void onBackPressed() {
@@ -81,6 +90,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setGeolocationEnabled(false);
+        followFontScale(getResources().getConfiguration());
         webView.setBackgroundColor(0);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setWebViewClient(new PackagedPages(this, () -> {
@@ -109,6 +119,16 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
 
     // endregion
     // region 外观
+
+    /**
+     * 让网页的 rem 跟随系统字号，和 iPhone 一样。WebView 默认在样式算完之后再放大文字，
+     * 间距不变，样式里防止文字超出屏幕的上限也会失效。
+     */
+    private void followFontScale(Configuration configuration) {
+        WebSettings settings = webView.getSettings();
+        settings.setTextZoom(100);
+        settings.setDefaultFontSize(Math.round(BASE_FONT_SIZE * configuration.fontScale));
+    }
 
     private WindowInsets avoidSystemBars(WindowInsets insets) {
         if (Build.VERSION.SDK_INT >= 30) {

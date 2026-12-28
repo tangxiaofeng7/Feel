@@ -60,7 +60,7 @@ html {
   background: var(--background);
 }
 
-/* iPhone 和 iPad 跟随系统“文字大小”。安卓和鸿蒙由系统的网页缩放处理。 */
+/* iPhone 和 iPad 跟随系统“文字大小”。安卓外壳把系统字号设为网页的默认字号，效果相同。 */
 @supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
   html { font: -apple-system-body; }
 }
