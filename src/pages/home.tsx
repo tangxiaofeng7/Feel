@@ -81,7 +81,8 @@ export function HomePage() {
             aria-label={t.home.searchPrompt} onInput={(event) => setText(event.currentTarget.value)}
           />
         </label>
-        <button type="button" class="button sort-button" onClick={() => setShowsSort(true)} aria-label={t.sort.title}>
+        <button type="button" class="button sort-button" onClick={() => setShowsSort(true)}>
+          <span class="visually-hidden">{t.sort.title}</span>
           <span>{sortTitle(settings.defaultSort)}</span>
           {settings.defaultSort !== 'custom' && (settings.sortAscending ? '↑' : '↓')}
         </button>

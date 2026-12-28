@@ -161,7 +161,7 @@ export const en: Messages = {
     costAnalysis: 'Cost Breakdown',
     basicInfo: 'Details',
     addUse: 'Used Once',
-    addUseTo: (a: string) => `Record one use of ${a}`,
+    addUseTo: (a: string) => `Used Once: ${a}`,
     pin: 'Pin',
     unpin: 'Unpin',
     pinned: 'Pinned',

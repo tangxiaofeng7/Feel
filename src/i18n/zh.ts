@@ -160,7 +160,7 @@ export const zh = {
     costAnalysis: '成本分析',
     basicInfo: '基本信息',
     addUse: '用了一次',
-    addUseTo: (a: string) => `为 ${a} 记录一次使用`,
+    addUseTo: (a: string) => `用了一次：${a}`,
     pin: '置顶',
     unpin: '取消置顶',
     pinned: '置顶',

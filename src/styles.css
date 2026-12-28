@@ -245,7 +245,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .chip[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
 .tags { display: flex; flex-wrap: wrap; gap: 8px; }
-.tags .chip { background: var(--inset); }
+.tags .chip { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; text-align: start; background: var(--inset); }
 
 .toolbar { display: flex; gap: 8px; }
 .search {
@@ -505,6 +505,8 @@ input[type='range'] { width: 100%; min-height: 32px; accent-color: var(--accent-
 .color-dot { width: 26px; height: 26px; border-radius: 50%; }
 
 @media (min-width: 720px) {
+  /* 鼠标不方便横向滚动，换行显示全部。 */
+  .chips { flex-wrap: wrap; }
   /* 宽屏上一级页面的卡片并排，其余内容占满整行。 */
   .page:not(:has(> .is-secondary)) .page-content { grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); }
   .page-content > :not(.card) { grid-column: 1 / -1; }

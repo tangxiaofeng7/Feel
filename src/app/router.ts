@@ -71,6 +71,8 @@ export function useRoute(): Route {
   useEffect(() => {
     const update = () => setRoute(current);
     listeners.add(update);
+    // 首次渲染到开始监听之间网址可能已经变化。
+    update();
     return () => void listeners.delete(update);
   }, []);
   return route;

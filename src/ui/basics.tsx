@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { goBack } from '../app/router.ts';
 import { t } from '../i18n/index.ts';
 import { Icon, type IconName } from './icons.tsx';
@@ -155,7 +155,9 @@ export function Sheet({ title, onClose, children }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleID = useId();
-  useEffect(() => ref.current?.showModal(), []);
+  // 按下和松开都在面板外才算点外面，否则拖选文字时松手会误关。
+  const startedOutside = useRef(false);
+  useLayoutEffect(() => ref.current?.showModal(), []);
   return (
     <dialog
       ref={ref}
@@ -165,7 +167,10 @@ export function Sheet({ title, onClose, children }: {
         event.preventDefault();
         onClose();
       }}
-      onClick={(event) => event.target === ref.current && onClose()}
+      onPointerDown={(event) => {
+        startedOutside.current = event.target === ref.current;
+      }}
+      onClick={(event) => event.target === ref.current && startedOutside.current && onClose()}
     >
       <div class="sheet-body">
         <h2 id={titleID}>{title}</h2>
