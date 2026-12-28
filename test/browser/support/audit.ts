@@ -61,12 +61,15 @@ export function auditLayout(page: Page): Promise<string[]> {
     }
 
     // 搜索框旁边放得下时，按钮不应该换到下一行。
+    // 按钮的宽度随字体和文字变化，在这台电脑上不换行不代表别处也不换行，所以改成放得下的最大宽度来试。
     for (const bar of root.querySelectorAll('.toolbar')) {
       const input = bar.querySelector('input')!;
-      const [search, button] = [...bar.children].map((child) => child.getBoundingClientRect()) as [DOMRect, DOMRect];
-      const narrowest = search.width - input.clientWidth + legibleWidth(input);
-      const needed = narrowest + parseFloat(getComputedStyle(bar).columnGap) + button.width;
-      if (button.top > search.top && needed < bar.clientWidth - 4) problems.add('排序按钮不必要地换行');
+      const [search, button] = [...bar.children] as [HTMLElement, HTMLElement];
+      const narrowest = search.offsetWidth - input.clientWidth + legibleWidth(input);
+      const widest = bar.clientWidth - parseFloat(getComputedStyle(bar).columnGap) - narrowest - 4;
+      button.style.width = `${widest}px`;
+      if (button.offsetWidth <= widest && button.offsetTop > search.offsetTop) problems.add('排序按钮不必要地换行');
+      button.style.width = '';
     }
 
     const texts: { text: string; box: DOMRect }[] = [];
