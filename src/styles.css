@@ -127,12 +127,14 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .page-header h1 { flex: 1; min-width: 0; }
 .page-header.is-secondary h1 {
-  font-size: 1.125rem;
+  /* 标题和右侧的按钮要放在同一行。系统字号很大时，两者都不超过屏幕宽度的一定比例。 */
+  font-size: min(1.125rem, 7vw);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .page-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.page-actions .button { font-size: min(1rem, 6vw); }
 .page-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); }
 .page:has(> .is-secondary) { max-width: 680px; }
 
@@ -154,7 +156,8 @@ button:disabled { opacity: 0.4; cursor: default; }
   place-items: center;
   align-content: center;
   gap: 2px;
-  font-size: 0.6875rem;
+  /* 四个标签平分屏幕宽度，系统字号很大时也要放得下一个英文单词。 */
+  font-size: min(0.6875rem, 5vw);
   color: var(--muted);
   border-radius: 12px;
 }
@@ -192,14 +195,14 @@ button:disabled { opacity: 0.4; cursor: default; }
 .button.is-round { width: 44px; padding: 0; }
 .button.is-small { padding: 6px 14px; font-size: 0.875rem; }
 .button-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.button-row .button { flex: 1 1 120px; }
+.button-row .button { flex: 1 1 7.5rem; }
 .icon-button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
 .link-button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--accent-text); justify-self: start; }
 
 .value-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; }
 .value-row .value { margin-left: auto; }
 
-.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 12px; }
+.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr)); gap: 12px; }
 .metrics.is-centered { justify-items: center; text-align: center; }
 .metrics.is-centered strong { display: block; font-size: 1.375rem; font-variant-numeric: tabular-nums; }
 .metric { container-type: inline-size; display: grid; gap: 2px; }

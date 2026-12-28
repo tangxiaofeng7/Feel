@@ -18,6 +18,8 @@ export function auditLayout(page: Page): Promise<string[]> {
     const root = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
     const describe = (element: Element) =>
       element.tagName.toLowerCase() + [...element.classList].map((name) => `.${name}`).join('');
+    // 至少要看得到四个字，否则等于没有显示。
+    const legibleWidth = (element: Element) => parseFloat(getComputedStyle(element).fontSize) * 4;
 
     for (const element of [document.documentElement, root]) {
       if (element.scrollWidth > element.clientWidth) problems.add(`横向溢出：${describe(element)}`);
@@ -50,6 +52,14 @@ export function auditLayout(page: Page): Promise<string[]> {
       if (pen.measureText(text).width > room + 1 && canGrow) problems.add(`控件太窄，显示不全：“${text}”`);
     }
 
+    // 输入框被旁边的内容挤没了，就点不到，也看不到自己输入的内容。
+    for (const input of root.querySelectorAll('textarea, input:not([type]), input[type=text], input[type=search]')) {
+      const style = getComputedStyle(input);
+      const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const name = input.getAttribute('aria-label') ?? input.closest('label')?.textContent ?? describe(input);
+      if (room < legibleWidth(input)) problems.add(`输入框太窄：“${name}”`);
+    }
+
     const texts: { text: string; box: DOMRect }[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
@@ -69,6 +79,15 @@ export function auditLayout(page: Page): Promise<string[]> {
       const widest = Math.max(...lines.map((line) => line.width));
       if (rows > 3 && widest < parseFloat(getComputedStyle(parent).fontSize) * 5) problems.add(`文字被挤成窄条：${label}`);
 
+      // 物品名称可以在任何位置换行，按钮和导航上的英文单词不行。
+      if (parent.closest('.button, .tab-bar, .metrics')) {
+        for (const { 0: word, index } of node.textContent!.matchAll(/[A-Za-z]+/g)) {
+          range.setStart(node, index);
+          range.setEnd(node, index + word.length);
+          if (range.getClientRects().length > 1) problems.add(`单词被断开：“${word}”`);
+        }
+      }
+
       let visible: { left: number; right: number } | null = { left, right };
       for (let box: Element | null = parent; box && root.contains(box); box = box.parentElement) {
         const style = getComputedStyle(box);
@@ -76,6 +95,7 @@ export function auditLayout(page: Page): Promise<string[]> {
         const isClipping = style.overflowX !== 'visible';
         if (isClipping && style.textOverflow === 'ellipsis') {
           visible = { left: Math.max(left, start), right: Math.min(right, end) };
+          if (visible.right - visible.left < Math.min(right - left, legibleWidth(parent))) problems.add(`文字被截断得太短：${label}`);
           break;
         }
         // 窄屏上可以用手指横向滑动。

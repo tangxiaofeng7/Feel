@@ -43,7 +43,7 @@ for (const [locale, t] of Object.entries(LANGUAGES)) {
       });
     }
 
-    // 都用最小的屏幕。文字变大或变宽后换行很多是正常的，只检查有没有超出屏幕。
+    // 都用最小的屏幕。文字变大或变宽后换行很多是正常的，只检查有没有超出屏幕，或者被挤得看不到。
     const STYLES = {
       两倍字号: ':root { font-size: 200% }',
       // iPhone 的数字比 Windows 的宽。拉开字距来模拟，结果不受本机装了哪些字体影响。
@@ -54,7 +54,7 @@ for (const [locale, t] of Object.entries(LANGUAGES)) {
         test.use({ viewport: SIZES[0]! });
         test(`${name}时内容仍在屏幕内`, ({ app }) => auditEveryScreen(app, t, async (page) => {
           await page.addStyleTag({ content });
-          return (await auditLayout(page)).filter((problem) => /溢出|超出/.test(problem));
+          return (await auditLayout(page)).filter((problem) => /溢出|超出|断开|太窄：|太短/.test(problem));
         }));
       });
     }
