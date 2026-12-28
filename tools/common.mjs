@@ -24,9 +24,10 @@ export const buildNumber = buildNumberOf(version);
 /**
  * @param {string} program
  * @param {readonly string[]} args
+ * @param {{ cwd?: string, env?: NodeJS.ProcessEnv }} [options]
  */
-export function run(program, args) {
-  const { status, error } = spawnSync(program, args, { cwd: root, stdio: 'inherit' });
+export function run(program, args, { cwd = root, env = process.env } = {}) {
+  const { status, error } = spawnSync(program, args, { cwd, env, stdio: 'inherit' });
   if (error) throw error;
   if (status !== 0) throw new Error(`${program} 失败，退出码 ${status}`);
 }

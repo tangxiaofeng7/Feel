@@ -8,10 +8,32 @@ on:
 permissions:
   contents: read
 
-# 安装包在本机编译，见 README。这里只做约一分钟的快速检查。
+# 有新的提交时，取消还没跑完的旧检查。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# 先跑一分钟内的快速检查，通过后再并行运行较慢的任务。每项检查防住哪些故障，见 docs/REGRESSIONS.md。
+# 固定系统版本，避免镜像升级让检查突然变红。
+# iPhone 安装包不在这里编译：iPhoneOS SDK 不能放进仓库、缓存或构建产物。发版前在本机运行，见 CONTRIBUTING.md。
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  check:
+    name: 类型、lint 和单元测试
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  browser:
+    name: 浏览器测试
+    needs: check
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -20,6 +42,94 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      # 使用系统自带的 Chrome，不另外下载浏览器。
+      - run: npm run test:browser
+      - name: 保存失败时的截图
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-failures
+          path: build/browser
+          retention-days: 7
+
+  windows:
+    name: Windows
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          # README 承诺的最低版本。其他任务使用较新的版本。
+          node-version: 22.18.0
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run standalone
+      - name: 编译安卓安装包
+        run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_21_X64
+          npm run android
+
+  android:
+    name: 编译安卓安装包
+    needs: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Android SDK 和 JDK 都使用系统自带的。
+      - run: JAVA_HOME="$JAVA_HOME_21_X64" npm run android
+
+  harmony:
+    name: 编译鸿蒙工程
+    needs: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      OHOS_BASE_SDK_HOME: /home/runner/ohos/sdk
+      HVIGOR_HOME: /home/runner/ohos/hvigor
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 读取缓存的鸿蒙编译工具
+        id: tools
+        uses: actions/cache@v6
+        with:
+          path: /home/runner/ohos
+          key: ohos-sdk-5.0.0-hvigor-5.19.8
+      # OpenHarmony SDK 以 Apache-2.0 协议公开，可以缓存。安装包约 2.5 GB，只留下编译需要的部分。
+      - name: 安装鸿蒙编译工具
+        if: steps.tools.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # 来自 https://repo.huaweicloud.com/openharmony/os/5.0.0-Release/ 的官方校验和。
+          SDK_SHA256: f06a2a8ae38a3cf01c583557f5a4bb1e6e3626df975599aa71f4a59e9af70ecc
+        run: |
+          mkdir -p "$OHOS_BASE_SDK_HOME/12" "$HVIGOR_HOME"
+          cd "$RUNNER_TEMP"
+          gh release download v5.0.0 --repo openharmony-rs/ohos-sdk --pattern 'ohos-sdk-windows_linux-public.tar.gz.a?'
+          cat ohos-sdk-windows_linux-public.tar.gz.a? > sdk.tar.gz
+          echo "$SDK_SHA256  sdk.tar.gz" | sha256sum --check
+          tar -xzf sdk.tar.gz --wildcards --no-anchored 'linux/*.zip'
+          for name in ets js toolchains; do
+            unzip -q linux/$name-*.zip -d "$OHOS_BASE_SDK_HOME/12"
+          done
+          # 工程里没有 C++ 代码，也用不到预览器，只需要 hvigor 会核对的说明文件。
+          for name in native previewer; do
+            unzip -q linux/$name-*.zip "$name/oh-uni-package.json" -d "$OHOS_BASE_SDK_HOME/12"
+          done
+          cd "$HVIGOR_HOME"
+          echo '@ohos:registry=https://repo.harmonyos.com/npm/' > .npmrc
+          npm install --no-audit --no-fund @ohos/hvigor@5.19.8 @ohos/hvigor-ohos-plugin@5.19.8
+      - run: npm run harmony -- --compile
