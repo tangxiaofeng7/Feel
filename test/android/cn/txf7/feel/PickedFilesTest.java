@@ -20,16 +20,23 @@ public final class PickedFilesTest {
     /** 比一次读取的缓冲区大得多。 */
     private static final String LONG_TEXT = "备份".repeat(100_000);
     private static final long UNKNOWN_SIZE = -1;
+    /** HEIC 照片的开头：长度、"ftyp" 和格式代号。前一种来自 iPhone，后一种来自安卓手机。 */
+    private static final List<String> HEIC = List.of("\0\0\0\30ftypheic\0\0\0\0mif1heic", "\0\0\0\30ftypmif1\0\0\0\0mif1heic");
 
     private final File folder;
     /** 复制先排队，由测试决定什么时候完成，用来模拟网盘下载得慢。 */
     private final List<Runnable> copying = new ArrayList<>();
     private final PickedFiles files;
     private boolean isWaiting;
+    /** 代替安卓系统的解码，写到一半时运行，用来模拟出错。 */
+    private PickedFiles.Converter halfway = (photo, jpeg) -> { };
 
     private PickedFilesTest(File folder) {
         this.folder = folder;
-        files = new PickedFiles(folder, copying::add, Runnable::run, waiting -> isWaiting = waiting);
+        files = new PickedFiles(folder, copying::add, Runnable::run, waiting -> isWaiting = waiting, (photo, jpeg) -> {
+            Files.writeString(jpeg.toPath(), "转自 " + Files.readString(photo.toPath()));
+            halfway.toJpeg(photo, jpeg);
+        });
     }
 
     public static void main(String[] arguments) throws IOException {
@@ -37,6 +44,7 @@ public final class PickedFilesTest {
         PickedFiles.LOG.setLevel(Level.OFF);
         Path folder = Path.of(arguments[0]);
         new PickedFilesTest(folder.resolve("copy").toFile()).handsOverCompleteCopies();
+        new PickedFilesTest(folder.resolve("heic").toFile()).convertsHeicPhotos();
         new PickedFilesTest(folder.resolve("failure").toFile()).reportsUnreadableFiles();
         new PickedFilesTest(folder.resolve("cancel").toFile()).ignoresLateResults();
         new PickedFilesTest(folder.resolve("clear").toFile()).clearsCopies();
@@ -59,6 +67,42 @@ public final class PickedFilesTest {
         expect("来源没有说明类型时也能选用", "{}", Files.readString(next.get(0).toPath()));
         expect("再次选择时删掉上一个副本", List.of(next.get(0).getName()), namesInFolder());
         expect("每次选择只回复一次", 1, page.size());
+    }
+
+    /** 网页组件不认识 HEIC。iPhone 的原图，以及开启了高效格式的安卓手机，都是这种照片。 */
+    private void convertsHeicPhotos() throws IOException {
+        for (String heic : HEIC) {
+            // 网盘给出的类型不一定准确，所以要看内容。
+            for (String extension : new String[] {"heic", "jpg", null}) {
+                List<File> page = pick(heic, UNKNOWN_SIZE, extension);
+                finishCopying();
+                File photo = page.get(0);
+                expect("HEIC 照片要先转成 JPEG", "转自 " + heic, Files.readString(photo.toPath()));
+                expect("扩展名与内容一致", true, photo.getName().endsWith(".jpg"));
+                expect("不留下原来的照片", List.of(photo.getName()), namesInFolder());
+            }
+        }
+
+        String[] others = {
+            "", "ftypheic", "ftypheic\0\0\0\0mif1heic",
+            // 网页组件能直接显示 AVIF。
+            "\0\0\0\30ftypavif\0\0\0\0mif1avif", "\0\0\0\30ftypmif1\0\0\0\0mif1avif",
+        };
+        for (String other : others) {
+            List<File> page = pick(other, UNKNOWN_SIZE, "jpg");
+            finishCopying();
+            expect("其他文件原样交给网页", other, Files.readString(page.get(0).toPath()));
+        }
+
+        PickedFiles.Opener photo = () -> new PickedFiles.Source(streamOf(HEIC.get(0)), UNKNOWN_SIZE, "heic");
+        halfway = (heic, jpeg) -> {
+            throw new IOException("照片损坏");
+        };
+        expectUnreadable("损坏的 HEIC 照片", photo);
+        halfway = (heic, jpeg) -> {
+            throw new OutOfMemoryError();
+        };
+        expectUnreadable("内存不够解码的 HEIC 照片", photo);
     }
 
     /** 交出不存在的文件，网页会照常提示无法打开。交出半个文件的话，照片会缺一块，而且没有提示。 */

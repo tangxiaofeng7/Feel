@@ -62,7 +62,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         pickedFiles = new PickedFiles(CaptureProvider.directory(this),
-                work -> new Thread(work).start(), this::runOnUiThread, this::setWaiting);
+                work -> new Thread(work).start(), this::runOnUiThread, this::setWaiting, HeicPhotos::toJpeg);
         pickedFiles.clear();
         // 0.2.0 把拍下的照片留在这里。
         new File(getCacheDir(), "capture.jpg").delete();
