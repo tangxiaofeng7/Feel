@@ -12,4 +12,11 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- 等待选中的文件：页面变暗，中间一个进度圈。深色和浅色页面上都看得清。 -->
+    <style name="Waiting" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+        <item name="android:colorAccent">@android:color/white</item>
+    </style>
 </resources>

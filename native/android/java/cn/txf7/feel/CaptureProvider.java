@@ -10,12 +10,13 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** 让系统相机把照片写进 App 的缓存目录。只开放这一个文件，下次启动时删除。 */
+/** 让系统相机把照片写进 App 的缓存目录。只开放这一个文件，由 PickedFiles 删除。 */
 public final class CaptureProvider extends ContentProvider {
     static final Uri PHOTO = Uri.parse("content://cn.txf7.feel.capture/photo.jpg");
 
-    static File photoFile(Context context) {
-        return new File(context.getCacheDir(), "capture.jpg");
+    /** 拍下的照片，以及选中文件的副本。 */
+    static File directory(Context context) {
+        return new File(context.getCacheDir(), "picked");
     }
 
     @Override
@@ -26,7 +27,9 @@ public final class CaptureProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         if (!PHOTO.equals(uri)) throw new FileNotFoundException();
-        return ParcelFileDescriptor.open(photoFile(getContext()), ParcelFileDescriptor.parseMode(mode));
+        File directory = directory(getContext());
+        directory.mkdirs();
+        return ParcelFileDescriptor.open(new File(directory, "capture.jpg"), ParcelFileDescriptor.parseMode(mode));
     }
 
     @Override

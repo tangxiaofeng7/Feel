@@ -68,10 +68,11 @@ test('三个外壳和测试里的模拟外壳使用相同的文件名规则', ()
   ]) assert.ok(readText(name).includes(rule), name);
 });
 
-test('安卓把用户选中的文件复制后再交给网页', () => {
-  // 网页组件会把不提供大小的文件当作不存在。网盘里的文件往往就是这样，直接交出来源地址会读取失败。
+test('安卓只把 App 自己复制好的文件交给网页', () => {
+  // 网页组件会把不提供大小的文件当作不存在，网盘里的文件往往就是这样，所以不能直接交出来源地址。
   const activity = readText('native/android/java/cn/txf7/feel/MainActivity.java');
-  const handler = /void onActivityResult\([^]*?\n {4}\}/.exec(activity)?.[0] ?? '';
-  assert.deepEqual(all(handler, /(\w+)\(chosen\)/g), ['receivePickedFile', 'finishExport']);
-  assert.match(activity, /Uri\.fromFile\(pickedFiles\.copy\(/);
+  assert.deepEqual(all(activity, /pickedFiles\.begin\((.+)\);/g), [
+    'file -> callback.onReceiveValue(file == null ? null : new Uri[] {Uri.fromFile(file)})',
+  ]);
+  assert.equal(activity.split('onReceiveValue').length, 2, '只能有一处把文件交给网页');
 });

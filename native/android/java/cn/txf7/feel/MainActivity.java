@@ -1,26 +1,30 @@
 package cn.txf7.feel;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.AssetFileDescriptor;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
-import android.util.Log;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
+import android.widget.ProgressBar;
 
 import java.io.File;
 import java.io.IOException;
@@ -34,12 +38,14 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     private static final int SAVE_FILE = 3;
     /** 系统字号为标准大小时，网页里 1rem 对应的像素数。 */
     private static final int BASE_FONT_SIZE = 16;
+    /** 多数文件一瞬间就复制完，等这么多毫秒再显示进度，避免闪烁。 */
+    private static final int WAITING_DELAY = 300;
 
     private FrameLayout container;
     private WebView webView;
     private HostBridge bridge;
     private PickedFiles pickedFiles;
-    private ValueCallback<Uri[]> fileRequest;
+    private Dialog waiting;
     private PendingExport pendingExport;
 
     private static final class PendingExport {
@@ -55,14 +61,22 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        CaptureProvider.photoFile(this).delete();
-        pickedFiles = new PickedFiles(new File(getCacheDir(), "picked"));
+        pickedFiles = new PickedFiles(CaptureProvider.directory(this),
+                work -> new Thread(work).start(), this::runOnUiThread, this::setWaiting);
         pickedFiles.clear();
+        // 0.2.0 把拍下的照片留在这里。
+        new File(getCacheDir(), "capture.jpg").delete();
         container = new FrameLayout(this);
         container.setOnApplyWindowInsetsListener((view, insets) -> avoidSystemBars(insets));
         setContentView(container);
         setAppearance(true);
         openPage();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        pickedFiles.clear();
     }
 
     @Override
@@ -118,6 +132,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     }
 
     private void closePage() {
+        pickedFiles.cancel();
         bridge.close();
         container.removeView(webView);
         webView.destroy();
@@ -167,8 +182,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     // region 选图、拍照与保存
 
     private void chooseFile(ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams parameters) {
-        finishFileRequest(null);
-        fileRequest = callback;
+        pickedFiles.begin(file -> callback.onReceiveValue(file == null ? null : new Uri[] {Uri.fromFile(file)}));
         String[] types = parameters.getAcceptTypes();
         boolean wantsImage = types.length > 0 && types[0].startsWith("image/");
         if (parameters.isCaptureEnabled()) {
@@ -181,7 +195,7 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
         Intent picker = new Intent(Intent.ACTION_GET_CONTENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType(wantsImage ? "image/*" : "*/*");
-        if (!open(picker, PICK_FILE)) finishFileRequest(null);
+        if (!open(picker, PICK_FILE)) pickedFiles.cancel();
     }
 
     @Override
@@ -205,8 +219,8 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         Uri chosen = result == RESULT_OK && data != null ? data.getData() : null;
-        if (request == PICK_FILE) receivePickedFile(chosen);
-        if (request == TAKE_PHOTO) finishFileRequest(result == RESULT_OK ? CaptureProvider.PHOTO : null);
+        if (request == PICK_FILE) receiveFile(chosen);
+        if (request == TAKE_PHOTO) receiveFile(result == RESULT_OK ? CaptureProvider.PHOTO : null);
         if (request == SAVE_FILE) finishExport(chosen);
     }
 
@@ -219,38 +233,37 @@ public final class MainActivity extends Activity implements HostBridge.Screen {
         }
     }
 
-    /** 在后台复制，网盘里的文件可能要下载一会儿。 */
-    private void receivePickedFile(Uri source) {
-        ValueCallback<Uri[]> request = fileRequest;
-        if (request == null || source == null) {
-            finishFileRequest(null);
+    private void receiveFile(Uri chosen) {
+        if (chosen == null) {
+            pickedFiles.cancel();
             return;
         }
-        new Thread(() -> {
-            Uri file = copyOf(source);
-            runOnUiThread(() -> {
-                // 复制期间用户可能又打开了一次选图界面，迟到的结果不能交给新的那次。
-                if (fileRequest == request) finishFileRequest(file);
-            });
-        }).start();
+        ContentResolver resolver = getContentResolver();
+        pickedFiles.receive(() -> {
+            String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(chosen));
+            AssetFileDescriptor file = resolver.openAssetFileDescriptor(chosen, "r");
+            return new PickedFiles.Source(file.createInputStream(), file.getLength(), extension);
+        });
     }
 
-    /** 复制不了时返回原来的地址，由网页提示无法读取。 */
-    private Uri copyOf(Uri source) {
-        try {
-            ContentResolver resolver = getContentResolver();
-            String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(resolver.getType(source));
-            return Uri.fromFile(pickedFiles.copy(resolver.openInputStream(source), extension));
-        } catch (IOException | RuntimeException error) {
-            Log.w("Feel", "Could not copy the chosen file", error);
-            return source;
-        }
-    }
-
-    private void finishFileRequest(Uri file) {
-        if (fileRequest == null) return;
-        fileRequest.onReceiveValue(file == null ? null : new Uri[] {file});
-        fileRequest = null;
+    /** 用对话框挡住网页，按返回键放弃等待。立即挡住，稍后才显示。 */
+    private void setWaiting(boolean isWaiting) {
+        if (waiting != null) waiting.dismiss();
+        waiting = null;
+        if (!isWaiting) return;
+        waiting = new Dialog(this, R.style.Waiting);
+        waiting.setContentView(new ProgressBar(waiting.getContext()));
+        waiting.setCanceledOnTouchOutside(false);
+        waiting.setOnCancelListener(dialog -> pickedFiles.cancel());
+        Window window = waiting.getWindow();
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        View content = window.getDecorView();
+        content.setAlpha(0);
+        content.postDelayed(() -> {
+            content.setAlpha(1);
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }, WAITING_DELAY);
+        waiting.show();
     }
 
     private void finishExport(Uri destination) {
