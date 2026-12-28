@@ -392,6 +392,8 @@ export const zh = {
   error: {
     title: '出了点问题',
     saveFailed: (a: string) => `操作没有完成，数据未改动：${a}`,
+    changedElsewhere: '数据已在另一个标签页中修改。请刷新本页，再重新操作。',
+    missing: '要修改的内容已被删除。',
     storeTitle: '无法打开数据',
     storeMessage: (a: string) => `你的数据没有被删除。请尝试重启 App 或更新到最新版本。\n${a}`,
     recovered: '数据文件上次没有保存完整，已恢复到前一次的内容。损坏的文件保留在 App 目录中。',

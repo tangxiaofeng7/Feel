@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import { useApp } from '../app/context.ts';
 import { hrefTo } from '../app/router.ts';
-import { newId, type Asset, type Category } from '../core/models.ts';
-import { queryAssets } from '../core/query.ts';
+import type { Asset, Category } from '../core/models.ts';
+import { customOrder } from '../core/query.ts';
 import { TRASH_RETENTION_DAYS } from '../data/library.ts';
 import { t } from '../i18n/index.ts';
 import { categoryTitle, presetTitle, timeText } from '../i18n/titles.ts';
@@ -16,14 +16,21 @@ import { MoveButtons } from './settings.tsx';
 const COLORS = ['4DA3FF', '7C8CFF', 'C77DFF', 'FF6F91', 'E07A5F', 'FF9F45', 'F2C14E', '6BCB77', '2EC4B6', '8D99AE'];
 
 export function CategoriesPage() {
-  const { library, perform, state: { categories, assets } } = useApp();
-  const [editing, setEditing] = useState<Category | null>(null);
+  const { perform, state: { categories, assets } } = useApp();
+  const [editing, setEditing] = useState<Category | 'new' | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const add = () => setEditing({ id: newId(), name: '', symbol: 'tag', colorHex: '4DA3FF', sortOrder: 0, presetKey: null });
+  const askToDelete = (category: Category) => {
+    setEditing(null);
+    setConfirmation({
+      title: t.category.deleteTitle(categoryTitle(category)), message: t.category.deleteMessage,
+      action: t.common.delete, isDestructive: true,
+      onConfirm: () => void perform((library) => library.deleteCategory(category.id)),
+    });
+  };
   return (
     <Page
       title={t.settings.categories} showsBack
-      actions={<IconButton icon="add" label={t.category.add} onClick={add} />}
+      actions={<IconButton icon="add" label={t.category.add} onClick={() => setEditing('new')} />}
     >
       <Card>
         {categories.map((category, index) => (
@@ -34,23 +41,15 @@ export function CategoriesPage() {
               <span class="muted">{assets.filter((asset) => asset.categoryID === category.id && !asset.deletedAt).length}</span>
             </button>
             <MoveButtons
-              index={index} items={categories}
-              onMove={(items) => void perform(() => library.reorderCategories(items.map((item) => item.id)))}
+              canMoveUp={index > 0} canMoveDown={index < categories.length - 1}
+              onMove={(step) => void perform((library) => library.moveCategory(category.id, step))}
             />
           </div>
         ))}
       </Card>
       {editing && (
         <CategorySheet
-          category={editing} onClose={() => setEditing(null)}
-          onDelete={categories.some((category) => category.id === editing.id) ? () => {
-            setEditing(null);
-            setConfirmation({
-              title: t.category.deleteTitle(categoryTitle(editing)), message: t.category.deleteMessage,
-              action: t.common.delete, isDestructive: true,
-              onConfirm: () => void perform(() => library.deleteCategory(editing.id)),
-            });
-          } : null}
+          category={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onDelete={askToDelete}
         />
       )}
       <ConfirmSheet request={confirmation} onClose={() => setConfirmation(null)} />
@@ -58,21 +57,22 @@ export function CategoriesPage() {
   );
 }
 
+/** category 为 null 时新增。 */
 function CategorySheet({ category, onClose, onDelete }: {
-  category: Category; onClose: () => void; onDelete: (() => void) | null;
+  category: Category | null; onClose: () => void; onDelete: (category: Category) => void;
 }) {
-  const { library, perform } = useApp();
-  const preset = presetTitle(category.presetKey);
-  const [name, setName] = useState(category.name || (preset ?? ''));
-  const [symbol, setSymbol] = useState(category.symbol);
-  const [colorHex, setColorHex] = useState(category.colorHex);
+  const { perform } = useApp();
+  const preset = presetTitle(category?.presetKey ?? null);
+  const [name, setName] = useState(category?.name || (preset ?? ''));
+  const [symbol, setSymbol] = useState(category?.symbol ?? 'tag');
+  const [colorHex, setColorHex] = useState(category?.colorHex ?? '4DA3FF');
   const trimmed = name.trim();
   // 名称没改过的预置分类继续跟随系统语言。
-  const save = () => perform(() =>
-    library.saveCategory({ ...category, name: trimmed === preset ? '' : trimmed, symbol, colorHex }),
+  const save = () => perform((library) =>
+    library.saveCategory(category?.id ?? null, { name: trimmed === preset ? '' : trimmed, symbol, colorHex }),
   );
   return (
-    <EditorSheet title={onDelete ? t.category.edit : t.category.add} canSave={trimmed !== ''} onSave={save} onClose={onClose}>
+    <EditorSheet title={category ? t.category.edit : t.category.add} canSave={trimmed !== ''} onSave={save} onClose={onClose}>
       <Field label={t.field.name}>
         <input type="text" value={name} autocomplete="off" onInput={(event) => setName(event.currentTarget.value)} />
       </Field>
@@ -94,8 +94,8 @@ function CategorySheet({ category, onClose, onDelete }: {
           ))}
         </div>
       </FieldGroup>
-      {onDelete && (
-        <button type="button" class="button destructive-text" onClick={onDelete}>
+      {category && (
+        <button type="button" class="button destructive-text" onClick={() => onDelete(category)}>
           <Icon name="delete" size={18} />{t.common.delete}
         </button>
       )}
@@ -105,10 +105,8 @@ function CategorySheet({ category, onClose, onDelete }: {
 
 /** 自定义排序。置顶物品始终在前，因此只在各自的分组内有意义。 */
 export function ReorderPage() {
-  const app = useApp();
-  const assets = queryAssets(app.state.assets, {
-    text: '', categoryID: null, status: null, sort: 'custom', ascending: true, showsRetired: true, showsSold: true,
-  }, { categoryNames: app.categoryNames, calculator: app.calculator, today: app.today });
+  const { perform, state } = useApp();
+  const assets = customOrder(state.assets);
   return (
     <Page title={t.sort.reorder} showsBack>
       <Card>
@@ -120,8 +118,9 @@ export function ReorderPage() {
               {asset.isPinned && <Icon name="pin" size={16} />}
             </span>
             <MoveButtons
-              index={index} items={assets}
-              onMove={(items) => void app.perform(() => app.library.reorder(items.map((item) => item.id)))}
+              canMoveUp={assets[index - 1]?.isPinned === asset.isPinned}
+              canMoveDown={assets[index + 1]?.isPinned === asset.isPinned}
+              onMove={(step) => void perform((library) => library.moveAsset(asset.id, step))}
             />
           </div>
         ))}
@@ -131,7 +130,7 @@ export function ReorderPage() {
 }
 
 export function ArchivePage() {
-  const { library, perform, state } = useApp();
+  const { perform, state } = useApp();
   const assets = state.assets.filter((asset) => asset.isArchived && !asset.deletedAt);
   return (
     <Page title={t.settings.archive} showsBack>
@@ -142,7 +141,7 @@ export function ArchivePage() {
             {assets.map((asset) => (
               <StoredRow
                 key={asset.id} asset={asset} action={t.detail.unarchive}
-                onAction={() => void perform(() => library.setArchived(asset.id, false))}
+                onAction={() => void perform((library) => library.setArchived(asset.id, false))}
               />
             ))}
             <p class="muted small">{t.detail.archiveHint}</p>
@@ -153,12 +152,12 @@ export function ArchivePage() {
 }
 
 export function TrashPage() {
-  const { library, perform, state } = useApp();
+  const { perform, state } = useApp();
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const assets = state.assets.filter((asset) => asset.deletedAt);
   const confirm = (title: string, items: readonly Asset[]) => setConfirmation({
     title, message: t.backup.eraseFinalMessage, action: t.trash.deleteForever, isDestructive: true,
-    onConfirm: () => void perform(() => library.deletePermanently(items.map((asset) => asset.id))),
+    onConfirm: () => void perform((library) => library.deletePermanently(items.map((asset) => asset.id))),
   });
   return (
     <Page
@@ -176,7 +175,7 @@ export function TrashPage() {
             {assets.map((asset) => (
               <StoredRow
                 key={asset.id} asset={asset} action={t.trash.restore} detail={timeText(asset.deletedAt!)}
-                onAction={() => void perform(() => library.restoreFromTrash(asset.id))}
+                onAction={() => void perform((library) => library.restoreFromTrash(asset.id))}
                 onDelete={() => confirm(t.trash.deleteTitle(asset.name), [asset])}
               />
             ))}

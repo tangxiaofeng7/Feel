@@ -54,12 +54,12 @@ export function WishlistPage() {
   );
 }
 
-export function convertRequest({ library, perform, today }: AppContext, wish: Asset): Confirmation {
+export function convertRequest({ perform, today }: AppContext, wish: Asset): Confirmation {
   return {
     title: t.wish.convertTitle(wish.name),
     message: t.wish.convertMessage,
     action: t.wish.convert,
-    onConfirm: () => void perform(() => library.convertWish(wish.id, today)),
+    onConfirm: () => void perform((library) => library.convertWish(wish.id, today)),
   };
 }
 

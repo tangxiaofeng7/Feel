@@ -1,0 +1,101 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Page } from '@playwright/test';
+import type { HostOperation } from '../../../src/platform/host.ts';
+
+const dist = fileURLToPath(new URL('../../../dist', import.meta.url));
+/** 与安卓、鸿蒙外壳相同的地址。 */
+export const ORIGIN = 'https://feel.invalid';
+
+type Request = HostOperation & { readonly id: number };
+
+declare global {
+  interface Window {
+    feelShellReceive: (message: string) => Promise<void>;
+  }
+}
+
+/**
+ * 模拟手机外壳：提供打包好的网页，并按 docs/ARCHITECTURE.md 的协议读写文件。
+ * 文件保存在测试进程里，刷新网页后仍在。可以暂停或制造失败，重现很慢或出错的设备。
+ */
+export class Shell {
+  readonly files = new Map<string, string>();
+  readonly exports: { readonly name: string; readonly mime: string; readonly text: string }[] = [];
+  isDark: boolean | null = null;
+  /** 返回错误说明时，这次操作失败。 */
+  failure: (request: HostOperation) => string | null = () => null;
+
+  /** 与真实外壳一样逐个执行。 */
+  private queue: Promise<void> = Promise.resolve();
+  private gate: Promise<void> = Promise.resolve();
+  private open: () => void = () => undefined;
+
+  async attach(page: Page): Promise<void> {
+    await page.route(`${ORIGIN}/*`, (route) => {
+      const name = new URL(route.request().url()).pathname.slice(1);
+      return route.fulfill({ path: join(dist, name || 'index.html') });
+    });
+    await page.exposeFunction('feelShellReceive', (message: string) => {
+      const request = JSON.parse(message) as Request;
+      this.queue = this.queue.then(() => this.gate).then(() => this.answer(page, request));
+    });
+    await page.addInitScript(() => {
+      window.feelHost = { postMessage: (message) => void window.feelShellReceive(message) };
+    });
+  }
+
+  /** 从现在起不再处理任何操作，直到 resume()。 */
+  pause(): void {
+    this.gate = new Promise((resolve) => {
+      this.open = resolve;
+    });
+  }
+
+  /** 继续处理，并等已收到的操作全部完成。 */
+  async resume(): Promise<void> {
+    this.open();
+    await this.settled();
+  }
+
+  async settled(): Promise<void> {
+    // 处理一个操作时，网页可能又发来新的操作。
+    for (let seen: Promise<void> | null = null; seen !== this.queue;) {
+      seen = this.queue;
+      await seen;
+    }
+  }
+
+  private async answer(page: Page, request: Request): Promise<void> {
+    const problem = this.failure(request);
+    const result = problem ?? this.perform(request);
+    await page.evaluate(
+      ([id, isSuccess, value]) => window.feelReply?.(id, isSuccess, value),
+      [request.id, problem === null, result] as const,
+    ).catch((error: unknown) => {
+      // 网页已经刷新或关闭，没有谁在等这个回复。
+      if (!/context was destroyed|has been closed|Target closed/.test(String(error))) throw error;
+    });
+  }
+
+  private perform(request: HostOperation): string | string[] | boolean | null {
+    switch (request.op) {
+      case 'read':
+        return this.files.get(request.name) ?? null;
+      case 'write':
+        this.files.set(request.name, request.text);
+        return null;
+      case 'list':
+        return [...this.files.keys()];
+      case 'remove':
+        for (const name of request.names) this.files.delete(name);
+        return null;
+      case 'export':
+        this.exports.push({ name: request.name, mime: request.mime, text: request.text });
+        return true;
+      case 'appearance':
+        this.isDark = request.isDark;
+        return null;
+    }
+  }
+}

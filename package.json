@@ -12,7 +12,10 @@
     "build": "node tools/build.mjs",
     "standalone": "node tools/standalone.mjs",
     "typecheck": "tsc -p src && tsc -p tools && tsc -p test",
+    "lint": "oxlint",
     "test": "node --test \"test/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "test:browser": "npm run standalone && playwright test -c test/browser",
     "android": "node tools/android.mjs",
     "ios": "node tools/ios.mjs",
     "harmony": "node tools/harmony.mjs"
@@ -22,8 +25,12 @@
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "axe-core": "^4.14.1",
     "esbuild": "^0.28.2",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "typescript": "^7.1.2"
   }
 }

@@ -6,7 +6,8 @@ import {
   ACCENTS, ASSET_SORTS, CARD_STYLES, DAY_COUNTINGS, DENSITIES, LAYOUTS, THEMES, TOTAL_SCOPES, VALUE_BASES,
 } from '../core/enums.ts';
 import { CURRENCIES } from '../core/money.ts';
-import type { AppSettings } from '../core/settings.ts';
+import { moved, type Step } from '../core/order.ts';
+import type { SettingsChange } from '../data/library.ts';
 import { t } from '../i18n/index.ts';
 import { sortTitle } from '../i18n/titles.ts';
 import { isInsideApp } from '../platform/host.ts';
@@ -56,8 +57,8 @@ function SettingsLink({ page, count, children }: { page: string; count?: number;
 }
 
 function useSettings() {
-  const { library, perform, state: { settings } } = useApp();
-  return { settings, update: (change: Partial<AppSettings>) => void perform(() => library.updateSettings(change)) };
+  const { perform, state: { settings } } = useApp();
+  return { settings, update: (change: SettingsChange) => void perform((library) => library.updateSettings(change)) };
 }
 
 export function AppearancePage() {
@@ -118,11 +119,16 @@ export function HomeSettingsPage() {
           <div key={item.module} class="reorder-row">
             <Toggle
               label={t.module[item.module]} checked={item.isVisible}
-              onChange={(isVisible) => update({
-                homeModules: modules.map((other) => (other === item ? { ...item, isVisible } : other)),
-              })}
+              onChange={(isVisible) => update(({ homeModules }) => ({
+                homeModules: homeModules.map((other) => (other.module === item.module ? { ...other, isVisible } : other)),
+              }))}
             />
-            <MoveButtons index={index} items={modules} onMove={(homeModules) => update({ homeModules })} />
+            <MoveButtons
+              canMoveUp={index > 0} canMoveDown={index < modules.length - 1}
+              onMove={(step) => update(({ homeModules }) => ({
+                homeModules: moved(homeModules, (other) => other.module === item.module, step),
+              }))}
+            />
           </div>
         ))}
         <p class="muted small">{t.settings.modulesHint}</p>
@@ -203,19 +209,13 @@ export function CalculationPage() {
 }
 
 /** 用按钮而不是拖动来排序，触屏、键盘和读屏软件都能操作。 */
-export function MoveButtons<T>({ index, items, onMove }: {
-  index: number; items: readonly T[]; onMove: (items: T[]) => void;
+export function MoveButtons({ canMoveUp, canMoveDown, onMove }: {
+  canMoveUp: boolean; canMoveDown: boolean; onMove: (step: Step) => void;
 }) {
-  const move = (step: number) => {
-    const result = [...items];
-    const [item] = result.splice(index, 1);
-    result.splice(index + step, 0, item!);
-    onMove(result);
-  };
   return (
     <span class="move-buttons">
-      <IconButton icon="up" label={t.common.moveUp} disabled={index === 0} onClick={() => move(-1)} />
-      <IconButton icon="down" label={t.common.moveDown} disabled={index === items.length - 1} onClick={() => move(1)} />
+      <IconButton icon="up" label={t.common.moveUp} disabled={!canMoveUp} onClick={() => onMove(-1)} />
+      <IconButton icon="down" label={t.common.moveDown} disabled={!canMoveDown} onClick={() => onMove(1)} />
     </span>
   );
 }

@@ -1,10 +1,11 @@
+import type { BackupError } from '../core/backup.ts';
 import type { Day } from '../core/day.ts';
 import type { DraftIssue } from '../core/draft.ts';
 import type { AssetSort, AssetStatus, CostMode, ExpenseKind } from '../core/enums.ts';
 import type { Category } from '../core/models.ts';
 import { locale, t } from './index.ts';
 
-// 枚举和日期的显示文字。
+// 枚举、日期和错误的显示文字。
 
 export const statusTitle = (status: AssetStatus): string => t.status[status];
 export const modeTitle = (mode: CostMode): string => t.mode[mode];
@@ -25,6 +26,17 @@ export const sortTitle = (sort: AssetSort): string =>
     dailyCost: t.cost.daily, purchasePrice: t.field.purchasePrice, purchaseDate: t.field.purchaseDate,
     heldDays: t.cost.heldDays, name: t.field.name, custom: t.sort.custom,
   })[sort];
+
+export function backupProblemText({ problem, assetName }: BackupError): string {
+  switch (problem) {
+    case 'unreadable': return t.backup.unreadable;
+    case 'notFeelBackup': return t.backup.notFeel;
+    case 'newerVersion': return t.backup.newerVersion;
+    case 'duplicateIdentifier':
+    case 'brokenReference': return t.backup.inconsistent;
+    case 'invalidAsset': return t.backup.invalidAsset(assetName);
+  }
+}
 
 export function categoryTitle(category: Category | undefined): string {
   if (!category) return t.category.none;

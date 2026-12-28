@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useApp } from '../app/context.ts';
 import { CropGeometry, MAX_CROP_SCALE, type Point } from '../core/crop.ts';
 import type { Asset } from '../core/models.ts';
@@ -9,18 +9,19 @@ import { Sheet } from './basics.tsx';
 import { Icon, type IconName } from './icons.tsx';
 
 /** 选图、拍照、裁剪、去背景和贴纸白边。 */
-export function ImageEditor({ asset, image, original, isChanged, onChange }: {
+export function ImageEditor({ asset, image, original, isChanged, onChange, isBusy, onBusyChange }: {
   asset: Asset; image: string | null; original: string | null; isChanged: boolean;
   onChange: (image: string | null | undefined) => void;
+  /** 正在处理图片。由页面保管，这时不能保存，离开前也要提醒。 */
+  isBusy: boolean; onBusyChange: (isBusy: boolean) => void;
 }) {
   const { showNotice } = useApp();
-  const [isBusy, setIsBusy] = useState(false);
   const [isCropping, setIsCropping] = useState(false);
   /** 去背景和加白边都从这张底图开始，重复点按不会叠加。 */
   const [plain, setPlain] = useState<string | null>(null);
 
   const run = async (work: () => Promise<string | null>, isPlain: boolean) => {
-    setIsBusy(true);
+    onBusyChange(true);
     try {
       // 先让“正在处理”显示出来，再占用主线程。
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -34,7 +35,7 @@ export function ImageEditor({ asset, image, original, isChanged, onChange }: {
     } catch {
       showNotice({ title: t.error.title, message: t.image.loadFailed });
     } finally {
-      setIsBusy(false);
+      onBusyChange(false);
     }
   };
   const pick = (event: Event) => {
@@ -99,7 +100,7 @@ function CropSheet({ image, onClose, onCrop }: {
   const [offset, setOffset] = useState<Point>({ x: 0, y: 0 });
   const pointers = useRef(new Map<number, Point>());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let isCurrent = true;
     void loadPhoto(image).then(({ naturalWidth, naturalHeight }) => {
       if (isCurrent && frame.current) setGeometry(new CropGeometry(naturalWidth, naturalHeight, frame.current.clientWidth));

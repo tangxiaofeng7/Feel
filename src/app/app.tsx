@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useLayoutEffect } from 'preact/hooks';
 import type { Library } from '../data/library.ts';
 import { t } from '../i18n/index.ts';
 import { BackupPage } from '../pages/backup.tsx';
@@ -13,8 +13,9 @@ import { reportAppearance } from '../platform/host.ts';
 import { Sheet } from '../ui/basics.tsx';
 import { Icon, type IconName } from '../ui/icons.tsx';
 import type { AppSettings } from '../core/settings.ts';
-import { AppProvider, useAppContext, type Notice } from './context.ts';
-import { hrefTo, replaceRoute, TABS, useRoute, type Route, type Tab } from './router.ts';
+import { AppProvider, useApp, useAppContext, type Notice } from './context.ts';
+import { hrefTo, TABS, useNavigation, useRoute, type Route, type Tab } from './router.ts';
+import { useStore, type Store } from './store.ts';
 
 export function App({ library, initialNotice }: { library: Library; initialNotice: Notice | null }) {
   const app = useAppContext(library, initialNotice);
@@ -23,7 +24,7 @@ export function App({ library, initialNotice }: { library: Library; initialNotic
   useAppearance(app.state.settings);
   return (
     <AppProvider value={app}>
-      <CurrentPage key={`${route.page}/${route.param}`} route={route} library={library} />
+      <CurrentPage key={`${route.page}/${route.param}`} route={route} />
       {tab && <TabBar current={tab} />}
       {app.notice && (
         <Sheet title={app.notice.title} onClose={() => app.showNotice(null)}>
@@ -35,7 +36,8 @@ export function App({ library, initialNotice }: { library: Library; initialNotic
   );
 }
 
-function CurrentPage({ route: { page, param }, library }: { route: Route; library: Library }) {
+function CurrentPage({ route: { page, param } }: { route: Route }) {
+  const { state: { assets } } = useApp();
   switch (page) {
     case 'wishlist': return <WishlistPage />;
     case 'statistics': return <StatisticsPage />;
@@ -52,7 +54,7 @@ function CurrentPage({ route: { page, param }, library }: { route: Route; librar
     case 'new-wish': return <EditorPage isWish />;
     case 'asset': return <DetailPage id={param ?? ''} />;
     case 'edit': {
-      const source = library.asset(param ?? '');
+      const source = assets.find((asset) => asset.id === param);
       return source ? <EditorPage source={source} /> : <DetailPage id={param ?? ''} />;
     }
     default: return <HomePage />;
@@ -62,6 +64,7 @@ function CurrentPage({ route: { page, param }, library }: { route: Route; librar
 const TAB_ICONS: Record<Tab, IconName> = { home: 'home', wishlist: 'wish', statistics: 'trend', settings: 'settings' };
 
 function TabBar({ current }: { current: Tab }) {
+  const { replaceRoute } = useNavigation();
   return (
     <nav class="tab-bar">
       {TABS.map((tab) => (
@@ -80,17 +83,24 @@ function TabBar({ current }: { current: Tab }) {
   );
 }
 
+const darkScheme = matchMedia('(prefers-color-scheme: dark)');
+/** 系统当前是否使用深色模式。 */
+const systemDarkness: Store<boolean> = {
+  get state() {
+    return darkScheme.matches;
+  },
+  subscribe(listener) {
+    darkScheme.addEventListener('change', listener);
+    return () => darkScheme.removeEventListener('change', listener);
+  },
+};
+
 /** 把外观偏好写到根元素上，由 CSS 负责具体样式。 */
 function useAppearance({ theme, accent, density }: AppSettings): void {
-  useEffect(() => {
-    const system = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const isDark = theme === 'dark' || (theme === 'system' && system.matches);
-      Object.assign(document.documentElement.dataset, { theme: isDark ? 'dark' : 'light', accent, density });
-      reportAppearance(isDark);
-    };
-    apply();
-    system.addEventListener('change', apply);
-    return () => system.removeEventListener('change', apply);
-  }, [theme, accent, density]);
+  const isSystemDark = useStore(systemDarkness);
+  const isDark = theme === 'system' ? isSystemDark : theme === 'dark';
+  useLayoutEffect(() => {
+    Object.assign(document.documentElement.dataset, { theme: isDark ? 'dark' : 'light', accent, density });
+  }, [isDark, accent, density]);
+  useLayoutEffect(() => reportAppearance(isDark), [isDark]);
 }

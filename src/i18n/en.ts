@@ -393,6 +393,8 @@ export const en: Messages = {
   error: {
     title: 'Something Went Wrong',
     saveFailed: (a: string) => `That didn’t work and nothing was changed: ${a}`,
+    changedElsewhere: 'Your data was changed in another tab. Refresh this page and try again.',
+    missing: 'It has already been deleted.',
     storeTitle: 'Can’t Open Your Data',
     storeMessage: (a: string) => `Your data hasn’t been deleted. Try restarting or updating the app.\n${a}`,
     recovered: 'The data file was damaged, so the previous version was restored. The damaged file was kept.',

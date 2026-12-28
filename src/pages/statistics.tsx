@@ -19,7 +19,7 @@ export function StatisticsPage() {
   const { state: { assets }, portfolio, today } = useApp();
   const [range, setRange] = useState<TrendRange>('year');
   const tracked = useMemo(() => assets.filter(isTracked), [assets]);
-  const points = useMemo(() => trend(tracked, range, today, portfolio), [tracked, range, today]);
+  const points = useMemo(() => trend(tracked, range, today, portfolio), [tracked, range, today, portfolio]);
   if (tracked.length === 0) {
     return (
       <Page title={t.tab.statistics}>

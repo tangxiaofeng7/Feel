@@ -1,0 +1,65 @@
+{
+  // 只启用能防住真实问题的规则，原因写在旁边。能靠类型防住的交给 npm run typecheck。
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "plugins": ["typescript", "react", "jsx-a11y"],
+  "categories": { "correctness": "off" },
+  "rules": {
+    // 没有等待的 Promise 出错时无人知晓，用户会以为已经保存。test() 等由 node:test 自己处理。
+    "typescript/no-floating-promises": ["error", {
+      "allowForKnownSafeCalls": [
+        { "from": "package", "package": "node:test", "name": ["test", "beforeEach", "afterEach"] }
+      ]
+    }],
+    // 忘写 await 的条件永远成立，例如保存失败也会关闭面板。事件处理函数可以返回 Promise。
+    "typescript/no-misused-promises": ["error", { "checksVoidReturn": false }],
+    // 忽略类型错误时必须写明理由。
+    "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description", "minimumDescriptionLength": 5 }]
+  },
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        // 漏写依赖的界面会一直显示旧数据。
+        "react/exhaustive-deps": "error",
+        "react/rules-of-hooks": "error",
+        // 列表项没有 key 时，排序和删除后输入框会错位。
+        "react/jsx-key": "error",
+        "jsx-a11y/alt-text": "error",
+        // 备份文件的内容不可信，只能作为文字显示。
+        "react/no-danger": "error",
+        // 调试输出。确实需要留下线索时用 console.warn。
+        "no-console": ["error", { "allow": ["warn"] }],
+        "no-restricted-imports": ["error", {
+          "paths": [
+            {
+              "name": "preact/hooks", "importNames": ["useEffect"],
+              "message": "useEffect 在画面绘制之后才运行，期间的点击、输入和网址变化会丢失。请用 useLayoutEffect；读取外部数据用 src/app/store.ts 的 useStore。"
+            },
+            { "name": "preact/compat", "message": "它会改变全局行为，例如把 onChange 当作 onInput。请用 preact 和 preact/hooks。" }
+          ]
+        }],
+        "no-restricted-globals": ["error", {
+          "checkGlobalObject": true,
+          "globals": [
+            { "name": "location", "message": "改变网址会触发离开拦截和页面切换，请用 src/app/router.ts。" },
+            { "name": "history", "message": "改变网址会触发离开拦截和页面切换，请用 src/app/router.ts。" },
+            { "name": "indexedDB", "message": "写入数据只通过 Library。" },
+            { "name": "localStorage", "message": "写入数据只通过 Library。iPhone 外壳不保留网页自己的存储。" },
+            { "name": "sessionStorage", "message": "写入数据只通过 Library。iPhone 外壳不保留网页自己的存储。" },
+            { "name": "fetch", "message": "Feel 不联网。" },
+            { "name": "XMLHttpRequest", "message": "Feel 不联网。" },
+            { "name": "WebSocket", "message": "Feel 不联网。" },
+            { "name": "EventSource", "message": "Feel 不联网。" },
+            { "name": "alert", "message": "手机外壳里不会显示，请用 showNotice。" },
+            { "name": "confirm", "message": "手机外壳里不会显示，请用 ConfirmSheet。" },
+            { "name": "prompt", "message": "手机外壳里不会显示，请用 EditorSheet。" },
+            { "name": "parseFloat", "message": "金额不能经过浮点数，请用 Decimal。" }
+          ]
+        }]
+      }
+    },
+    // 只有这两个文件直接使用网址和 IndexedDB。
+    { "files": ["src/app/router.ts", "src/data/files.ts"], "rules": { "no-restricted-globals": "off" } }
+  ]
+}

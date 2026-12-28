@@ -33,7 +33,14 @@ export function queryAssets(assets: readonly Asset[], query: AssetQuery, context
       (query.categoryID === null || asset.categoryID === query.categoryID) &&
       matchesKeywords(asset, keywords, context.categoryNames),
   );
-  return sortAssets(matches, query, context);
+  const compare = comparator(query.sort, context);
+  const direction = query.ascending || query.sort === 'custom' ? 1 : -1;
+  return sortAssets(matches, (a, b) => compare(a, b) * direction);
+}
+
+/** 全部真实拥有的物品按自定义排序的顺序。 */
+export function customOrder(assets: readonly Asset[]): Asset[] {
+  return sortAssets(assets.filter(isTracked), byWeight);
 }
 
 function matchesStatus(asset: Asset, query: AssetQuery): boolean {
@@ -59,20 +66,22 @@ function foldText(text: string): string {
 /** 中文按拼音，数字按大小（iPhone 9 在 iPhone 12 前）。 */
 const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
+type Comparator = (a: Asset, b: Asset) => number;
+
+const byWeight: Comparator = (a, b) => a.sortWeight - b.sortWeight;
+
 /** 置顶始终在前；排序值相同时按创建时间、ID 保证顺序稳定。 */
-function sortAssets(assets: Asset[], query: AssetQuery, { calculator, today }: QueryContext): Asset[] {
-  const direction = query.ascending || query.sort === 'custom' ? 1 : -1;
-  const compare = comparator(query.sort, calculator, today);
+function sortAssets(assets: Asset[], compare: Comparator): Asset[] {
   return assets.sort(
     (a, b) =>
       Number(b.isPinned) - Number(a.isPinned) ||
-      compare(a, b) * direction ||
+      compare(a, b) ||
       compareText(b.createdAt, a.createdAt) ||
       compareText(a.id, b.id),
   );
 }
 
-function comparator(sort: AssetSort, calculator: CostCalculator, today: Day): (a: Asset, b: Asset) => number {
+function comparator(sort: AssetSort, { calculator, today }: QueryContext): Comparator {
   switch (sort) {
     case 'dailyCost': {
       const costs = new Map<Asset, ReturnType<CostCalculator['evaluate']>>();
@@ -92,6 +101,6 @@ function comparator(sort: AssetSort, calculator: CostCalculator, today: Day): (a
     case 'name':
       return (a, b) => nameOrder.compare(a.name, b.name);
     case 'custom':
-      return (a, b) => a.sortWeight - b.sortWeight;
+      return byWeight;
   }
 }

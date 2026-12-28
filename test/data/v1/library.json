@@ -1,0 +1,338 @@
+{
+  "format": "feel.library",
+  "version": 1,
+  "settings": {
+    "theme": "light",
+    "accent": "sky",
+    "layout": "list",
+    "cardStyle": "plain",
+    "density": "compact",
+    "currencyCode": "USD",
+    "fractionDigits": 1,
+    "dayCounting": "exclusive",
+    "totalScope": "allUnsold",
+    "valueBasis": "purchasePrice",
+    "homeModules": [
+      {
+        "module": "categories",
+        "isVisible": false
+      },
+      {
+        "module": "perUse",
+        "isVisible": true
+      },
+      {
+        "module": "statusBar",
+        "isVisible": true
+      },
+      {
+        "module": "totals",
+        "isVisible": true
+      }
+    ],
+    "defaultSort": "custom",
+    "sortAscending": true,
+    "defaultCategoryID": "ABCDEF00-0000-4000-8000-000000000900",
+    "showsRetired": false,
+    "showsSold": false
+  },
+  "categories": [
+    {
+      "id": "FEE10000-0000-4000-8000-000000000001",
+      "name": "",
+      "symbol": "phone",
+      "colorHex": "4DA3FF",
+      "sortOrder": 0,
+      "presetKey": "digital"
+    },
+    {
+      "id": "FEE10000-0000-4000-8000-000000000002",
+      "name": "",
+      "symbol": "monitor",
+      "colorHex": "7C8CFF",
+      "sortOrder": 1,
+      "presetKey": "desktop"
+    },
+    {
+      "id": "FEE10000-0000-4000-8000-000000000003",
+      "name": "",
+      "symbol": "camera",
+      "colorHex": "FF9F45",
+      "sortOrder": 2,
+      "presetKey": "camera"
+    },
+    {
+      "id": "FEE10000-0000-4000-8000-000000000004",
+      "name": "",
+      "symbol": "gamepad",
+      "colorHex": "C77DFF",
+      "sortOrder": 3,
+      "presetKey": "entertainment"
+    },
+    {
+      "id": "FEE10000-0000-4000-8000-000000000005",
+      "name": "",
+      "symbol": "car",
+      "colorHex": "2EC4B6",
+      "sortOrder": 4,
+      "presetKey": "commute"
+    },
+    {
+      "id": "FEE10000-0000-4000-8000-000000000006",
+      "name": "",
+      "symbol": "sofa",
+      "colorHex": "F2C14E",
+      "sortOrder": 5,
+      "presetKey": "home"
+    },
+    {
+      "id": "FEE10000-0000-4000-8000-000000000007",
+      "name": "",
+      "symbol": "shirt",
+      "colorHex": "FF6F91",
+      "sortOrder": 6,
+      "presetKey": "clothing"
+    },
+    {
+      "id": "FEE10000-0000-4000-8000-000000000008",
+      "name": "",
+      "symbol": "gem",
+      "colorHex": "E07A5F",
+      "sortOrder": 7,
+      "presetKey": "collectible"
+    },
+    {
+      "id": "FEE10000-0000-4000-8000-000000000009",
+      "name": "",
+      "symbol": "box",
+      "colorHex": "8D99AE",
+      "sortOrder": 8,
+      "presetKey": "other"
+    },
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000900",
+      "name": "乐器",
+      "symbol": "guitar",
+      "colorHex": "FF9F45",
+      "sortOrder": 9,
+      "presetKey": null
+    }
+  ],
+  "assets": [
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000001",
+      "categoryID": "FEE10000-0000-4000-8000-000000000003",
+      "tags": [
+        "旅行",
+        "二手"
+      ],
+      "note": "第一行\n第二行",
+      "currentValuation": "5000.01",
+      "status": "active",
+      "retiredDay": null,
+      "soldDay": null,
+      "soldPrice": null,
+      "costMode": "perUse",
+      "initialUsageCount": 10,
+      "currentMileage": null,
+      "targetUnitCost": "0.1",
+      "expectedYears": null,
+      "expenses": [
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000020",
+          "kind": "accessory",
+          "note": "accessory",
+          "isIncludedInCost": true,
+          "amount": "0.5",
+          "day": "2024-02-01"
+        },
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000021",
+          "kind": "repair",
+          "note": "repair",
+          "isIncludedInCost": false,
+          "amount": "1.5",
+          "day": "2024-02-01"
+        },
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000022",
+          "kind": "insurance",
+          "note": "insurance",
+          "isIncludedInCost": true,
+          "amount": "2.5",
+          "day": "2024-02-01"
+        },
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000023",
+          "kind": "fuel",
+          "note": "fuel",
+          "isIncludedInCost": false,
+          "amount": "3.5",
+          "day": "2024-02-01"
+        },
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000024",
+          "kind": "maintenance",
+          "note": "maintenance",
+          "isIncludedInCost": true,
+          "amount": "4.5",
+          "day": "2024-02-01"
+        },
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000025",
+          "kind": "other",
+          "note": "other",
+          "isIncludedInCost": false,
+          "amount": "5.5",
+          "day": "2024-02-01"
+        }
+      ],
+      "usage": [
+        {
+          "id": "ABCDEF00-0000-4000-8000-000000000011",
+          "count": 2,
+          "note": "x",
+          "createdAt": "2024-01-02T03:04:05.678Z",
+          "day": "2024-02-02"
+        }
+      ],
+      "isPinned": true,
+      "isArchived": false,
+      "isSample": false,
+      "sortWeight": -3,
+      "createdAt": "2024-01-02T03:04:05.678Z",
+      "updatedAt": "2024-01-02T03:04:05.678Z",
+      "deletedAt": null,
+      "name": "相机",
+      "purchasePrice": "7499.99",
+      "purchaseDay": "2024-01-01"
+    },
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000002",
+      "categoryID": "FEE10000-0000-4000-8000-000000000003",
+      "tags": [
+        "旅行",
+        "二手"
+      ],
+      "note": "第一行\n第二行",
+      "currentValuation": "5000.01",
+      "status": "retired",
+      "retiredDay": "2024-02-29",
+      "soldDay": null,
+      "soldPrice": null,
+      "costMode": "perDay",
+      "initialUsageCount": 0,
+      "currentMileage": null,
+      "targetUnitCost": "0.1",
+      "expectedYears": null,
+      "expenses": [],
+      "usage": [],
+      "isPinned": false,
+      "isArchived": true,
+      "isSample": false,
+      "sortWeight": 0,
+      "createdAt": "2024-01-02T03:04:05.678Z",
+      "updatedAt": "2024-01-02T03:04:05.678Z",
+      "deletedAt": null,
+      "name": "已退役",
+      "purchasePrice": "7499.99",
+      "purchaseDay": "2024-01-01"
+    },
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000003",
+      "categoryID": "FEE10000-0000-4000-8000-000000000003",
+      "tags": [
+        "旅行",
+        "二手"
+      ],
+      "note": "第一行\n第二行",
+      "currentValuation": "5000.01",
+      "status": "sold",
+      "retiredDay": "2024-02-29",
+      "soldDay": "2024-03-01",
+      "soldPrice": "3999.9",
+      "costMode": "perDay",
+      "initialUsageCount": 0,
+      "currentMileage": null,
+      "targetUnitCost": "0.1",
+      "expectedYears": null,
+      "expenses": [],
+      "usage": [],
+      "isPinned": false,
+      "isArchived": false,
+      "isSample": false,
+      "sortWeight": 0,
+      "createdAt": "2024-01-02T03:04:05.678Z",
+      "updatedAt": "2024-01-02T03:04:05.678Z",
+      "deletedAt": "2024-04-01T00:00:00.123Z",
+      "name": "已卖出",
+      "purchasePrice": "7499.99",
+      "purchaseDay": "2024-01-01"
+    },
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000004",
+      "categoryID": "ABCDEF00-0000-4000-8000-000000000900",
+      "tags": [
+        "旅行",
+        "二手"
+      ],
+      "note": "第一行\n第二行",
+      "currentValuation": "5000.01",
+      "status": "active",
+      "retiredDay": null,
+      "soldDay": null,
+      "soldPrice": null,
+      "costMode": "perDistance",
+      "initialUsageCount": 0,
+      "currentMileage": "1234.5",
+      "targetUnitCost": "0.1",
+      "expectedYears": null,
+      "expenses": [],
+      "usage": [],
+      "isPinned": false,
+      "isArchived": false,
+      "isSample": true,
+      "sortWeight": 0,
+      "createdAt": "2024-01-02T03:04:05.678Z",
+      "updatedAt": "2024-01-02T03:04:05.678Z",
+      "deletedAt": null,
+      "name": "汽车",
+      "purchasePrice": "7499.99",
+      "purchaseDay": "2024-01-01"
+    },
+    {
+      "id": "ABCDEF00-0000-4000-8000-000000000005",
+      "categoryID": null,
+      "tags": [
+        "旅行",
+        "二手"
+      ],
+      "note": "第一行\n第二行",
+      "currentValuation": "5000.01",
+      "status": "wishlist",
+      "retiredDay": null,
+      "soldDay": null,
+      "soldPrice": null,
+      "costMode": "perDay",
+      "initialUsageCount": 0,
+      "currentMileage": null,
+      "targetUnitCost": "0.1",
+      "expectedYears": "2.5",
+      "expenses": [],
+      "usage": [],
+      "isPinned": false,
+      "isArchived": false,
+      "isSample": false,
+      "sortWeight": 0,
+      "createdAt": "2024-01-02T03:04:05.678Z",
+      "updatedAt": "2024-01-02T03:04:05.678Z",
+      "deletedAt": null,
+      "name": "心愿",
+      "purchasePrice": "7499.99",
+      "purchaseDay": "2024-01-01"
+    }
+  ],
+  "images": {
+    "ABCDEF00-0000-4000-8000-000000000001": "image-1.txt"
+  }
+}

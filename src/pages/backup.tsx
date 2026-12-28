@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
-import { useApp } from '../app/context.ts';
+import { reasonOf, useApp } from '../app/context.ts';
 import { BackupError, decodeBackup, encodeBackup, planMerge, type BackupDocument } from '../core/backup.ts';
 import { exportCsv } from '../core/csv.ts';
 import { sampleAssets } from '../data/samples.ts';
 import { t } from '../i18n/index.ts';
-import { modeTitle, statusTitle, timeText } from '../i18n/titles.ts';
+import { backupProblemText, modeTitle, statusTitle, timeText } from '../i18n/titles.ts';
 import { exportFile } from '../platform/host.ts';
 import { Card, ConfirmSheet, Page, Sheet, ValueRow, type Confirmation } from '../ui/basics.tsx';
 import { Icon } from '../ui/icons.tsx';
@@ -37,7 +37,8 @@ export function BackupPage() {
     try {
       setIncoming(decodeBackup(await file.text()));
     } catch (error) {
-      showNotice({ title: t.error.title, message: importErrorText(error) });
+      const message = error instanceof BackupError ? backupProblemText(error) : t.backup.readFailed(reasonOf(error));
+      showNotice({ title: t.error.title, message });
     }
   };
   const eraseAll = () => setConfirmation({
@@ -45,7 +46,7 @@ export function BackupPage() {
     onConfirm: () => setConfirmation({
       title: t.backup.eraseFinalTitle, message: t.backup.eraseFinalMessage, action: t.backup.erase, isDestructive: true,
       onConfirm: async () => {
-        if (await perform(() => library.deleteEverything())) showNotice({ title: t.backup.erased });
+        if (await perform((library) => library.deleteEverything())) showNotice({ title: t.backup.erased });
       },
     }),
   });
@@ -72,7 +73,7 @@ export function BackupPage() {
         <button
           type="button" class="row"
           onClick={async () => {
-            if (await perform(() => library.importSamples(sampleAssets(today)))) showNotice({ title: t.sample.imported });
+            if (await perform((library) => library.importSamples(sampleAssets(today)))) showNotice({ title: t.sample.imported });
           }}
         >
           <span class="row-text">{t.sample.importAction}</span>
@@ -82,7 +83,7 @@ export function BackupPage() {
             type="button" class="row destructive-text"
             onClick={() => setConfirmation({
               title: t.sample.deleteTitle, message: t.backup.eraseFinalMessage, action: t.common.delete, isDestructive: true,
-              onConfirm: () => void perform(() => library.deleteSamples()),
+              onConfirm: () => void perform((library) => library.deleteSamples()),
             })}
           >
             <span class="row-text">{t.sample.deleteAction(samples)}</span>
@@ -100,7 +101,7 @@ export function BackupPage() {
           setConfirmation({
             title: t.backup.replaceTitle, message: t.backup.replaceHint, action: t.backup.replace, isDestructive: true,
             onConfirm: async () => {
-              if (await perform(() => library.replaceAll(incoming))) showNotice({ title: t.backup.imported });
+              if (await perform((library) => library.replaceAll(incoming))) showNotice({ title: t.backup.imported });
             },
           });
         }} />
@@ -113,11 +114,11 @@ export function BackupPage() {
 function ImportSheet({ document, onClose, onReplace }: {
   document: BackupDocument; onClose: () => void; onReplace: () => void;
 }) {
-  const { library, perform, showNotice, state } = useApp();
+  const { perform, showNotice, state } = useApp();
   const plan = planMerge(state.assets, document.assets);
   const merge = async () => {
     onClose();
-    if (await perform(() => library.merge(document))) showNotice({ title: t.backup.imported });
+    if (await perform((library) => library.merge(document))) showNotice({ title: t.backup.imported });
   };
   return (
     <Sheet title={t.backup.previewTitle} onClose={onClose}>
@@ -142,20 +143,4 @@ function csvHeaders(): string[] {
     t.field.valuation, t.expense.total, t.field.retiredDate, t.field.soldDate, t.field.soldPrice, t.field.costMode,
     t.cost.heldDays, t.usage.total, t.cost.netCost, t.cost.unit, t.cost.target, t.field.note,
   ];
-}
-
-function importErrorText(error: unknown): string {
-  if (!(error instanceof BackupError)) return t.backup.readFailed(reasonOf(error));
-  switch (error.problem) {
-    case 'unreadable': return t.backup.unreadable;
-    case 'notFeelBackup': return t.backup.notFeel;
-    case 'newerVersion': return t.backup.newerVersion;
-    case 'duplicateIdentifier':
-    case 'brokenReference': return t.backup.inconsistent;
-    case 'invalidAsset': return t.backup.invalidAsset(error.assetName);
-  }
-}
-
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

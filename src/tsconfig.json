@@ -2,7 +2,8 @@
   // 在浏览器里运行，因此看不到 Node.js 的类型。
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+    // 对应 tools/build.mjs 的 target。esbuild 只转换语法，更新的方法（例如 toSorted）在 iOS 15.5 上不存在。
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": ["."]
 }

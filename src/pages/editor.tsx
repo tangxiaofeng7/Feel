@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { form, useApp, useAssetImage } from '../app/context.ts';
-import { goBack, leave, replaceRoute, useLeaveGuard } from '../app/router.ts';
+import { useLeaveGuard, useNavigation } from '../app/router.ts';
 import { parseDay, type Day } from '../core/day.ts';
 import { Decimal } from '../core/decimal.ts';
 import { newDraft, normalizeTags, type AssetDraft } from '../core/draft.ts';
@@ -16,27 +16,34 @@ import { WishEstimateView } from './wishlist.tsx';
 /** 添加或编辑物品、心愿。source 为空表示新建。 */
 export function EditorPage({ source, isWish = false }: { source?: Asset; isWish?: boolean }) {
   const app = useApp();
-  const { library, today, state: { categories, settings } } = app;
-  const [initial] = useState<AssetDraft>(() =>
-    source ? form.fromAsset(source, today) : newDraft(isWish ? 'wishlist' : 'active', settings.defaultCategoryID, today),
-  );
-  const [base] = useState<Asset>(
-    () => source ?? createAsset({ name: '', purchasePrice: Decimal.zero, purchaseDay: today }),
-  );
-  const [draft, setDraft] = useState(initial);
+  const { today, state: { categories, settings } } = app;
+  const { leave } = useNavigation();
+  const [blank] = useState(() => createAsset({ name: '', purchasePrice: Decimal.zero, purchaseDay: today }));
+  // 只记下用户改过的字段，其余始终取自最新数据：打开页面时，前一个操作可能还没有保存完。
+  const [changes, setChanges] = useState<Partial<AssetDraft>>({});
   const [tagText, setTagText] = useState('');
   const [newImage, setNewImage] = useState<string | null | undefined>(undefined);
+  const [isImageBusy, setIsImageBusy] = useState(false);
   const [showsIssues, setShowsIssues] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [confirmsDiscard, setConfirmsDiscard] = useState(false);
-  const savedImage = useAssetImage(base.id);
 
+  const base = source ?? blank;
+  const draft: AssetDraft = {
+    ...(source
+      ? form.fromAsset(source, today)
+      : newDraft(isWish ? 'wishlist' : 'active', settings.defaultCategoryID, today)),
+    ...changes,
+  };
+  const savedImage = useAssetImage(base.id);
   const isWishDraft = draft.status === 'wishlist';
-  const isDirty = draft !== initial || newImage !== undefined || tagText.trim() !== '';
+  const isDirty = Object.keys(changes).length > 0 || newImage !== undefined || isImageBusy || tagText.trim() !== '';
   const issues = form.validate(draft, today);
-  const edit = (change: Partial<AssetDraft>) => setDraft((current) => ({ ...current, ...change }));
+  const edit = (change: Partial<AssetDraft>) => setChanges((current) => ({ ...current, ...change }));
 
   useLeaveGuard(() => {
+    // 已经开始保存，不能再说放弃；保存完成后会自动离开。
+    if (isSaving) return false;
     if (isDirty) setConfirmsDiscard(true);
     return !isDirty;
   });
@@ -54,14 +61,13 @@ export function EditorPage({ source, isWish = false }: { source?: Asset; isWish?
       return;
     }
     setIsSaving(true);
-    const final = { ...draft, tags: normalizeTags([...draft.tags, tagText]) };
-    // 以仓库里的最新版本为底，避免覆盖编辑期间其他地方的改动。
-    const asset = form.apply(final, library.asset(base.id) ?? base);
-    const isSaved = await app.perform(() =>
-      source ? library.update(asset, newImage) : library.create(asset, newImage ?? null),
+    const final = tagText.trim() ? { ...changes, tags: normalizeTags([...draft.tags, tagText]) } : changes;
+    const isSaved = await app.perform((library) => source
+      ? library.update(source.id, (asset) => form.apply({ ...form.fromAsset(asset, today), ...final }, asset), newImage)
+      : library.create(form.apply({ ...draft, ...final }, blank), newImage ?? null),
     );
-    setIsSaving(false);
-    if (isSaved) leave(source ? goBack : () => replaceRoute(isWishDraft ? 'wishlist' : 'home'));
+    if (isSaved) leave(isWishDraft ? 'wishlist' : 'home');
+    else setIsSaving(false);
   };
 
   const title = isWishDraft
@@ -80,7 +86,11 @@ export function EditorPage({ source, isWish = false }: { source?: Asset; isWish?
   return (
     <Page
       title={title} showsBack
-      actions={<button type="button" class="button is-primary" onClick={save} disabled={isSaving}>{t.common.save}</button>}
+      actions={
+        <button type="button" class="button is-primary" onClick={save} disabled={isSaving || isImageBusy}>
+          {t.common.save}
+        </button>
+      }
     >
       {showsIssues && issues.length > 0 && (
         <ul class="issues" role="alert">
@@ -90,6 +100,7 @@ export function EditorPage({ source, isWish = false }: { source?: Asset; isWish?
       <ImageEditor
         asset={{ ...base, categoryID: draft.categoryID }} image={newImage === undefined ? savedImage : newImage}
         original={savedImage} isChanged={newImage !== undefined} onChange={setNewImage}
+        isBusy={isImageBusy} onBusyChange={setIsImageBusy}
       />
       <Card title={t.editor.basic}>
         <Field label={t.field.name}>
@@ -213,6 +224,10 @@ export function DayInput({ value, min, max, onChange }: {
       onChange={(event) => {
         const day = parseDay(event.currentTarget.value);
         if (day) onChange(day);
+      }}
+      onBlur={(event) => {
+        // 日期必填。清空后离开时放回原来的日期，显示的与保存的保持一致。
+        if (!event.currentTarget.value) event.currentTarget.value = value;
       }}
     />
   );

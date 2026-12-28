@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks';
 import { categoryOf, form, useApp } from '../app/context.ts';
-import { goBack, navigate, replaceRoute } from '../app/router.ts';
+import { useNavigation } from '../app/router.ts';
 import type { CostBreakdown } from '../core/cost.ts';
 import { EXPENSE_KINDS, type ExpenseKind } from '../core/enums.ts';
-import { createExpense, createUsage, includedExpenses, totalExpenses, usageCount, type Asset, type Expense } from '../core/models.ts';
+import { createUsage, includedExpenses, totalExpenses, usageCount, type Asset, type Expense } from '../core/models.ts';
 import { compareText } from '../core/portfolio.ts';
 import { latestUsage, TRASH_RETENTION_DAYS } from '../data/library.ts';
 import { t } from '../i18n/index.ts';
@@ -21,7 +21,8 @@ type OpenSheet = { kind: 'retire' } | { kind: 'sell' } | { kind: 'usage' } | { k
 
 export function DetailPage({ id }: { id: string }) {
   const app = useApp();
-  const { library, perform, today } = app;
+  const { perform, today } = app;
+  const { goBack, navigate, replaceRoute } = useNavigation();
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const asset = app.state.assets.find((item) => item.id === id);
@@ -40,29 +41,28 @@ export function DetailPage({ id }: { id: string }) {
     title: t.detail.deleteTitle(asset.name), message: t.detail.deleteMessage(TRASH_RETENTION_DAYS),
     action: t.detail.moveToTrash, isDestructive: true,
     onConfirm: async () => {
-      if (await perform(() => library.moveToTrash(id))) goBack();
+      if (await perform((library) => library.moveToTrash(id))) goBack();
     },
   });
-  const duplicate = () => perform(async () => {
-    const copyID = await library.duplicate(asset, t.detail.copyName(asset.name));
-    replaceRoute('asset', copyID);
+  const duplicate = () => perform(async (library) => {
+    replaceRoute('asset', await library.duplicate(id, t.detail.copyName));
   });
   const items: MenuItem[] = [
     { icon: 'copy', label: t.detail.duplicate, onSelect: duplicate },
     ...(isWish ? [] : [
       {
         icon: 'pin', label: asset.isPinned ? t.detail.unpin : t.detail.pin,
-        onSelect: () => perform(() => library.setPinned(id, !asset.isPinned)),
+        onSelect: () => perform((library) => library.setPinned(id, !asset.isPinned)),
       },
       {
         icon: 'archive', label: asset.isArchived ? t.detail.unarchive : t.detail.archive,
-        onSelect: () => perform(() => library.setArchived(id, !asset.isArchived)),
+        onSelect: () => perform((library) => library.setArchived(id, !asset.isArchived)),
       },
     ] satisfies MenuItem[]),
     { icon: 'delete', label: t.common.delete, isDestructive: true, onSelect: askToDelete },
   ];
   const actions = isInTrash
-    ? <button type="button" class="button" onClick={() => perform(() => library.restoreFromTrash(id))}>{t.trash.restore}</button>
+    ? <button type="button" class="button" onClick={() => perform((library) => library.restoreFromTrash(id))}>{t.trash.restore}</button>
     : (
       <>
         <IconButton icon="edit" label={t.common.edit} onClick={() => navigate('edit', id)} />
@@ -101,7 +101,7 @@ export function DetailPage({ id }: { id: string }) {
             </button>
           )}
           {(asset.status === 'retired' || asset.status === 'sold') && (
-            <button type="button" class="button" onClick={() => perform(() => library.reactivate(id))}>
+            <button type="button" class="button" onClick={() => perform((library) => library.reactivate(id))}>
               <Icon name="restore" />{t.detail.reactivate}
             </button>
           )}
@@ -217,7 +217,7 @@ function ExpenseCard({ asset, isReadOnly, onEdit }: {
 const COLLAPSED_USAGE = 5;
 
 function UsageCard({ asset, isReadOnly, onAdd }: { asset: Asset; isReadOnly: boolean; onAdd: () => void }) {
-  const { library, perform } = useApp();
+  const { perform } = useApp();
   const [showsAll, setShowsAll] = useState(false);
   const latest = latestUsage(asset);
   const entries = [...asset.usage].sort((a, b) => compareText(b.day, a.day) || compareText(b.createdAt, a.createdAt));
@@ -229,7 +229,7 @@ function UsageCard({ asset, isReadOnly, onAdd }: { asset: Asset; isReadOnly: boo
       <Metric label={t.usage.total} value={t.cost.uses(usageCount(asset))} />
       {!isReadOnly && asset.status === 'active' && <AddUseButton asset={asset} />}
       {!isReadOnly && latest && (
-        <button type="button" class="link-button" onClick={() => perform(() => library.undoLastUsage(asset.id))}>
+        <button type="button" class="link-button" onClick={() => perform((library) => library.undoLastUsage(asset.id))}>
           <Icon name="undo" size={16} />{t.usage.undo(latest.count)}
         </button>
       )}
@@ -242,7 +242,7 @@ function UsageCard({ asset, isReadOnly, onAdd }: { asset: Asset; isReadOnly: boo
           <span class="value">+{entry.count}</span>
           {!isReadOnly && (
             <IconButton
-              icon="remove" label={t.common.delete} onClick={() => perform(() => library.deleteUsage(asset.id, entry.id))}
+              icon="remove" label={t.common.delete} onClick={() => perform((library) => library.deleteUsage(asset.id, entry.id))}
             />
           )}
         </div>
@@ -258,13 +258,13 @@ function UsageCard({ asset, isReadOnly, onAdd }: { asset: Asset; isReadOnly: boo
 
 /** 退役或卖出。 */
 function StatusSheet({ asset, isSale, onClose }: { asset: Asset; isSale: boolean; onClose: () => void }) {
-  const { library, perform, today } = useApp();
+  const { perform, today } = useApp();
   const [day, setDay] = useState(today);
   const [priceText, setPriceText] = useState('');
   const earliest = (isSale && asset.retiredDay) || asset.purchaseDay;
   const price = form.parse(priceText);
   const isDayValid = day >= earliest && day <= today;
-  const save = () => perform(() =>
+  const save = () => perform((library) =>
     isSale && price ? library.sell(asset.id, day, price) : library.retire(asset.id, day),
   );
   return (
@@ -289,7 +289,7 @@ function StatusSheet({ asset, isSale, onClose }: { asset: Asset; isSale: boolean
 }
 
 function UsageSheet({ asset, onClose }: { asset: Asset; onClose: () => void }) {
-  const { library, perform, today } = useApp();
+  const { perform, today } = useApp();
   const [day, setDay] = useState(today);
   const [countText, setCountText] = useState('1');
   const [note, setNote] = useState('');
@@ -297,7 +297,7 @@ function UsageSheet({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   return (
     <EditorSheet
       title={t.usage.add} canSave={count !== null && count > 0 && day <= today} onClose={onClose}
-      onSave={() => perform(() => library.addUsage(asset.id, createUsage({ day, count: count ?? 1, note: note.trim() })))}
+      onSave={() => perform((library) => library.addUsage(asset.id, createUsage({ day, count: count ?? 1, note: note.trim() })))}
     >
       <Field label={t.field.date}><DayInput value={day} max={today} onChange={setDay} /></Field>
       <Field label={t.usage.total}>
@@ -316,7 +316,7 @@ function UsageSheet({ asset, onClose }: { asset: Asset; onClose: () => void }) {
 }
 
 function ExpenseSheet({ asset, expense, onClose }: { asset: Asset; expense: Expense | null; onClose: () => void }) {
-  const { library, perform, today } = useApp();
+  const { perform, today } = useApp();
   const [amountText, setAmountText] = useState(expense ? form.editable(expense.amount) : '');
   const [day, setDay] = useState(expense?.day ?? today);
   const [kind, setKind] = useState<ExpenseKind>(expense?.kind ?? 'accessory');
@@ -326,7 +326,7 @@ function ExpenseSheet({ asset, expense, onClose }: { asset: Asset; expense: Expe
   const save = async () => {
     if (!amount) return false;
     const fields = { amount, day, kind, note: note.trim(), isIncludedInCost };
-    return perform(() => library.saveExpense(asset.id, expense ? { ...expense, ...fields } : createExpense(fields)));
+    return perform((library) => library.saveExpense(asset.id, expense?.id ?? null, fields));
   };
   return (
     <EditorSheet
@@ -354,7 +354,7 @@ function ExpenseSheet({ asset, expense, onClose }: { asset: Asset; expense: Expe
         <button
           type="button" class="button destructive-text"
           onClick={async () => {
-            if (await perform(() => library.deleteExpense(asset.id, expense.id))) onClose();
+            if (await perform((library) => library.deleteExpense(asset.id, expense.id))) onClose();
           }}
         >
           <Icon name="delete" size={18} />{t.common.delete}

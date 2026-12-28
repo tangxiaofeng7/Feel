@@ -92,11 +92,11 @@ export function AssetTile({ asset, cost }: { asset: Asset; cost: CostBreakdown }
 }
 
 export function AddUseButton({ asset }: { asset: Asset }) {
-  const { library, perform, today } = useApp();
+  const { perform, today } = useApp();
   return (
     <button
       type="button" class="button add-use" aria-label={t.detail.addUseTo(asset.name)}
-      onClick={() => perform(() => library.addUsage(asset.id, createUsage({ day: today })))}
+      onClick={() => perform((library) => library.addUsage(asset.id, createUsage({ day: today })))}
     >
       <Icon name="add" size={16} />
       {t.detail.addUse}

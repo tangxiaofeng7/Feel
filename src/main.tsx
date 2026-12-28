@@ -1,6 +1,7 @@
 import './styles.css';
 import { render } from 'preact';
 import { App } from './app/app.tsx';
+import { reasonOf } from './app/context.ts';
 import { loadLibrary, NewerLibraryError } from './data/library-file.ts';
 import { Library } from './data/library.ts';
 import { isChinese, t } from './i18n/index.ts';
@@ -25,7 +26,6 @@ async function start(): Promise<void> {
 }
 
 start().catch((error: unknown) => {
-  const reason = error instanceof Error ? error.message : String(error);
-  const message = error instanceof NewerLibraryError ? t.error.storeNewer : t.error.storeMessage(reason);
+  const message = error instanceof NewerLibraryError ? t.error.storeNewer : t.error.storeMessage(reasonOf(error));
   render(<EmptyState icon="alert" title={t.error.storeTitle} message={message} />, root);
 });

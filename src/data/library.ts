@@ -1,24 +1,36 @@
-import { planMerge, type BackupDocument } from '../core/backup.ts';
+import { planMerge, validate, type BackupDocument } from '../core/backup.ts';
 import type { Day } from '../core/day.ts';
 import type { Decimal } from '../core/decimal.ts';
 import {
-  createAsset, newId, now, type Asset, type Category, type Expense, type UsageEntry,
+  createAsset, createExpense, newId, now, type Asset, type Category, type Expense, type UsageEntry,
 } from '../core/models.ts';
+import { moved, type Step } from '../core/order.ts';
 import { compareText } from '../core/portfolio.ts';
+import { customOrder } from '../core/query.ts';
 import type { AppSettings } from '../core/settings.ts';
 import type { FileStore } from './files.ts';
-import { emptyLibrary, saveLibrary, type LibraryState } from './library-file.ts';
+import { dropDanglingReferences, emptyLibrary, saveLibrary, type LibraryState } from './library-file.ts';
 
 export const TRASH_RETENTION_DAYS = 30;
 
 /** undefined 表示不改动图片，null 表示移除，字符串为新的 data URL。 */
 export type ImageChange = string | null | undefined;
 
+/** 要修改的内容不存在，可能刚被前一个操作删除。 */
+export class MissingItemError extends Error {}
+
+/** 首页模块要在现有顺序上修改，因此只能用函数形式。 */
+export type SettingsChange =
+  | (Partial<Omit<AppSettings, 'homeModules'>> & { readonly homeModules?: never })
+  | ((current: AppSettings) => Partial<AppSettings>);
+
 const IMAGE_FILE = /^image-.+\.txt$/;
 
 /**
  * 所有写操作的唯一入口。每个方法要么整体成功并落盘，要么抛错并保持原状。
- * 操作按调用顺序依次执行，不会互相覆盖。
+ *
+ * 操作按调用顺序依次执行。界面上的数据可能已经过时：前一个操作也许还没有保存完。
+ * 因此参数只描述改动，不接收整份旧数据；要参照现有内容时传入函数，执行时才得到最新的一份。
  */
 export class Library {
   private readonly files: FileStore;
@@ -40,10 +52,6 @@ export class Library {
     return () => this.listeners.delete(listener);
   }
 
-  asset(id: string): Asset | undefined {
-    return this.current.assets.find((asset) => asset.id === id);
-  }
-
   /** 物品图片的 data URL；没有图片时返回 null。 */
   async image(assetID: string): Promise<string | null> {
     const name = this.current.images.get(assetID);
@@ -55,17 +63,13 @@ export class Library {
   /** 新物品排在自定义排序的最前面。 */
   create(asset: Asset, image: ImageChange = null): Promise<void> {
     return this.commit(async (state) => {
-      const sortWeight = Math.min(0, ...state.assets.map((item) => item.sortWeight)) - 1;
-      const added = { ...state, assets: [...state.assets, { ...asset, sortWeight }] };
-      return this.withImage(added, asset.id, image);
+      const added = { ...asset, sortWeight: firstWeight(state.assets) };
+      return this.withImage({ ...state, assets: [...state.assets, added] }, asset.id, image);
     });
   }
 
-  update(asset: Asset, image?: ImageChange): Promise<void> {
-    return this.commit(async (state) => {
-      const updated = replaceAsset(state, asset.id, () => ({ ...asset, updatedAt: now() }));
-      return this.withImage(updated, asset.id, image);
-    });
+  update(id: string, change: (asset: Asset) => Asset, image?: ImageChange): Promise<void> {
+    return this.commit((state) => this.withImage(replaceAsset(state, id, change), id, image));
   }
 
   retire(id: string, retiredDay: Day): Promise<void> {
@@ -94,21 +98,29 @@ export class Library {
     return this.edit(id, (asset) => ({ ...asset, isArchived }));
   }
 
-  /** 复制基本信息和图片。费用、使用记录和退役 / 卖出信息属于原物品，不复制。 */
-  async duplicate(source: Asset, name: string): Promise<string> {
-    const { purchasePrice, purchaseDay, categoryID, tags, note, currentValuation, costMode } = source;
-    const copy = createAsset({
-      name, purchasePrice, purchaseDay, categoryID, tags, note, currentValuation, costMode,
-      status: source.status === 'wishlist' ? 'wishlist' : 'active',
-      targetUnitCost: source.targetUnitCost, expectedYears: source.expectedYears, isSample: source.isSample,
+  /** 复制基本信息和图片，返回新物品的 ID。费用、使用记录和退役 / 卖出信息属于原物品，不复制。 */
+  async duplicate(id: string, rename: (name: string) => string): Promise<string> {
+    const copyID = newId();
+    await this.commit(async (state) => {
+      const source = itemWith(state.assets, id);
+      const { purchasePrice, purchaseDay, categoryID, tags, note, currentValuation, costMode } = source;
+      const copy = createAsset({
+        id: copyID, name: rename(source.name),
+        purchasePrice, purchaseDay, categoryID, tags, note, currentValuation, costMode,
+        status: source.status === 'wishlist' ? 'wishlist' : 'active',
+        targetUnitCost: source.targetUnitCost, expectedYears: source.expectedYears, isSample: source.isSample,
+        sortWeight: firstWeight(state.assets),
+      });
+      return this.withImage({ ...state, assets: [...state.assets, copy] }, copyID, await this.image(id));
     });
-    await this.create(copy, await this.image(source.id));
-    return copy.id;
+    return copyID;
   }
 
-  reorder(ids: readonly string[]): Promise<void> {
+  /** 在自定义排序中移动一位。 */
+  moveAsset(id: string, step: Step): Promise<void> {
     return this.commit((state) => {
-      const weights = new Map(ids.map((id, index) => [id, index]));
+      const order = moved(customOrder(state.assets), (asset) => asset.id === id, step);
+      const weights = new Map(order.map((asset, index) => [asset.id, index]));
       const assets = state.assets.map((asset) => {
         const sortWeight = weights.get(asset.id) ?? asset.sortWeight;
         return sortWeight === asset.sortWeight ? asset : { ...asset, sortWeight, updatedAt: now() };
@@ -134,8 +146,14 @@ export class Library {
     return this.edit(id, (asset) => ({ ...asset, usage: asset.usage.filter((entry) => entry.id !== entryID) }));
   }
 
-  saveExpense(id: string, expense: Expense): Promise<void> {
-    return this.edit(id, (asset) => ({ ...asset, expenses: upsert(asset.expenses, expense) }));
+  /** expenseID 为 null 时新增。 */
+  saveExpense(id: string, expenseID: string | null, fields: Omit<Expense, 'id'>): Promise<void> {
+    return this.edit(id, (asset) => ({
+      ...asset,
+      expenses: expenseID === null
+        ? [...asset.expenses, createExpense(fields)]
+        : replaceItem(asset.expenses, expenseID, (expense) => ({ ...expense, ...fields })),
+    }));
   }
 
   deleteExpense(id: string, expenseID: string): Promise<void> {
@@ -154,9 +172,12 @@ export class Library {
     return this.edit(id, (asset) => ({ ...asset, deletedAt: null }));
   }
 
+  /** 只删除仍在回收站里的物品，刚刚恢复的不受影响。 */
   deletePermanently(ids: Iterable<string>): Promise<void> {
     const removed = new Set(ids);
-    return this.commit((state) => ({ ...state, assets: state.assets.filter((asset) => !removed.has(asset.id)) }));
+    return this.commit((state) => ({
+      ...state, assets: state.assets.filter((asset) => asset.deletedAt === null || !removed.has(asset.id)),
+    }));
   }
 
   /** 启动时调用，清理超过保留期的物品。 */
@@ -168,19 +189,20 @@ export class Library {
 
   // 分类
 
-  saveCategory(category: Category): Promise<void> {
-    return this.commit((state) => {
-      const isNew = !state.categories.some((item) => item.id === category.id);
-      const saved = isNew ? { ...category, sortOrder: nextSortOrder(state.categories) } : category;
-      return { ...state, categories: upsert(state.categories, saved) };
-    });
+  /** id 为 null 时新增，排在最后。 */
+  saveCategory(id: string | null, fields: Pick<Category, 'name' | 'symbol' | 'colorHex'>): Promise<void> {
+    return this.commit((state) => ({
+      ...state,
+      categories: id === null
+        ? [...state.categories, { id: newId(), sortOrder: nextSortOrder(state.categories), presetKey: null, ...fields }]
+        : replaceItem(state.categories, id, (category) => ({ ...category, ...fields })),
+    }));
   }
 
   /** 分类下的物品会变成“未分类”，不会被删除。 */
   deleteCategory(id: string): Promise<void> {
     return this.commit((state) => ({
       ...state,
-      settings: state.settings.defaultCategoryID === id ? { ...state.settings, defaultCategoryID: null } : state.settings,
       categories: state.categories.filter((category) => category.id !== id),
       assets: state.assets.map((asset) =>
         asset.categoryID === id ? { ...asset, categoryID: null, updatedAt: now() } : asset,
@@ -188,19 +210,21 @@ export class Library {
     }));
   }
 
-  reorderCategories(ids: readonly string[]): Promise<void> {
+  moveCategory(id: string, step: Step): Promise<void> {
     return this.commit((state) => ({
       ...state,
-      categories: state.categories
-        .map((category) => ({ ...category, sortOrder: ids.indexOf(category.id) }))
-        .sort((a, b) => a.sortOrder - b.sortOrder),
+      categories: moved(state.categories, (category) => category.id === id, step)
+        .map((category, sortOrder) => ({ ...category, sortOrder })),
     }));
   }
 
   // 设置、示例与清空
 
-  updateSettings(change: Partial<AppSettings>): Promise<void> {
-    return this.commit((state) => ({ ...state, settings: { ...state.settings, ...change } }));
+  updateSettings(change: SettingsChange): Promise<void> {
+    return this.commit((state) => {
+      const changed = typeof change === 'function' ? change(state.settings) : change;
+      return { ...state, settings: { ...state.settings, ...changed } };
+    });
   }
 
   /** ID 固定，重复导入不会产生重复物品；还在回收站里的示例会被恢复。 */
@@ -232,14 +256,17 @@ export class Library {
 
   // 备份
 
-  async makeBackup(): Promise<BackupDocument> {
-    const { settings, categories, assets, images } = this.current;
-    const data = new Map<string, string>();
-    for (const [id, name] of images) {
-      const url = await this.files.read(name);
-      if (url) data.set(id, url.slice(url.indexOf(',') + 1));
-    }
-    return { exportedAt: now(), settings, categories, assets, images: data };
+  /** 等前面的操作保存完再读取，刚做的改动也会包含在内。 */
+  makeBackup(): Promise<BackupDocument> {
+    return this.enqueue(async () => {
+      const { settings, categories, assets, images } = this.current;
+      const data = new Map<string, string>();
+      for (const [id, name] of images) {
+        const url = await this.files.read(name);
+        if (url) data.set(id, url.slice(url.indexOf(',') + 1));
+      }
+      return { exportedAt: now(), settings, categories, assets, images: data };
+    });
   }
 
   /** 让本地数据与备份完全一致。 */
@@ -277,24 +304,28 @@ export class Library {
   // 内部实现
 
   private edit(id: string, change: (asset: Asset) => Asset): Promise<void> {
-    return this.commit((state) => replaceAsset(state, id, (asset) => ({ ...change(asset), updatedAt: now() })));
+    return this.commit((state) => replaceAsset(state, id, change));
+  }
+
+  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(work);
+    this.queue = result.catch(() => undefined);
+    return result;
   }
 
   private commit(
     change: (state: LibraryState) => LibraryState | Promise<LibraryState>, { keepsPrevious = true } = {},
   ): Promise<void> {
-    const task = this.queue.then(async () => {
+    return this.enqueue(async () => {
       const previous = this.current;
-      const changed = await change(previous);
-      const ids = new Set(changed.assets.map((asset) => asset.id));
-      const next = { ...changed, images: new Map([...changed.images].filter(([id]) => ids.has(id))) };
+      const next = dropDanglingReferences(await change(previous));
+      // 读取时会做同样的检查。不合格的内容一旦写入，下次就打不开了。
+      validate(next);
       await saveLibrary(this.files, keepsPrevious ? previous : next, next);
       this.current = next;
       for (const listener of this.listeners) listener();
       await this.removeUnusedImages(keepsPrevious ? [previous, next] : [next]);
     });
-    this.queue = task.catch(() => undefined);
-    return task;
   }
 
   /** 图片每次写成新文件，保存失败时旧数据引用的图片不受影响。 */
@@ -335,15 +366,25 @@ export function latestUsage(asset: Asset): UsageEntry | undefined {
   return [...asset.usage].sort((a, b) => compareText(b.createdAt, a.createdAt))[0];
 }
 
-function replaceAsset(state: LibraryState, id: string, change: (asset: Asset) => Asset): LibraryState {
-  if (!state.assets.some((asset) => asset.id === id)) throw new Error('This item no longer exists');
-  return { ...state, assets: state.assets.map((asset) => (asset.id === id ? change(asset) : asset)) };
+/** 找不到时抛错，不能让已经删除的内容重新出现。 */
+function itemWith<T extends { readonly id: string }>(items: readonly T[], id: string): T {
+  const found = items.find((item) => item.id === id);
+  if (!found) throw new MissingItemError(id);
+  return found;
 }
 
-function upsert<T extends { readonly id: string }>(items: readonly T[], item: T): T[] {
-  return items.some(({ id }) => id === item.id)
-    ? items.map((existing) => (existing.id === item.id ? item : existing))
-    : [...items, item];
+function replaceItem<T extends { readonly id: string }>(items: readonly T[], id: string, change: (item: T) => T): T[] {
+  const changed = change(itemWith(items, id));
+  return items.map((item) => (item.id === id ? changed : item));
+}
+
+function replaceAsset(state: LibraryState, id: string, change: (asset: Asset) => Asset): LibraryState {
+  return { ...state, assets: replaceItem(state.assets, id, (asset) => ({ ...change(asset), updatedAt: now() })) };
+}
+
+/** 排在自定义排序最前面的位置。 */
+function firstWeight(assets: readonly Asset[]): number {
+  return Math.min(0, ...assets.map((asset) => asset.sortWeight)) - 1;
 }
 
 function nextSortOrder(categories: readonly Category[]): number {

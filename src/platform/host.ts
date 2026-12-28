@@ -14,6 +14,16 @@ export type HostOperation =
   /** 让状态栏文字颜色与当前主题一致。 */
   | { readonly op: 'appearance'; readonly isDark: boolean };
 
+/** 每种操作的结果。 */
+interface HostResults {
+  readonly read: string | null;
+  readonly write: null;
+  readonly list: string[];
+  readonly remove: null;
+  readonly export: boolean;
+  readonly appearance: null;
+}
+
 interface PostTarget {
   postMessage(message: string): void;
 }
@@ -50,8 +60,8 @@ window.feelBack = () => {
 
 export const isInsideApp = target !== undefined;
 
-function send<T>(operation: HostOperation): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
+function send<Operation extends HostOperation>(operation: Operation): Promise<HostResults[Operation['op']]> {
+  return new Promise((resolve, reject) => {
     lastID += 1;
     pending.set(lastID, { resolve, reject });
     target!.postMessage(JSON.stringify({ id: lastID, ...operation }));
@@ -62,14 +72,14 @@ class HostFileStore implements FileStore {
   read(name: string): Promise<string | null> {
     return send({ op: 'read', name });
   }
-  write(name: string, text: string): Promise<void> {
-    return send({ op: 'write', name, text });
+  async write(name: string, text: string): Promise<void> {
+    await send({ op: 'write', name, text });
   }
   list(): Promise<string[]> {
     return send({ op: 'list' });
   }
-  remove(names: readonly string[]): Promise<void> {
-    return send({ op: 'remove', names });
+  async remove(names: readonly string[]): Promise<void> {
+    await send({ op: 'remove', names });
   }
 }
 
@@ -79,7 +89,7 @@ export function openFileStore(): FileStore {
 
 /** 手机上打开分享或保存界面，浏览器里直接下载。返回 false 表示用户取消。 */
 export async function exportFile(name: string, mime: string, text: string): Promise<boolean> {
-  if (isInsideApp) return send<boolean>({ op: 'export', name, mime, text });
+  if (isInsideApp) return send({ op: 'export', name, mime, text });
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const link = Object.assign(document.createElement('a'), { href: url, download: name });
   link.click();

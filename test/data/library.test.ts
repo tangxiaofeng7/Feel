@@ -4,9 +4,11 @@ import { decodeBackup, encodeBackup } from '../../src/core/backup.ts';
 import {
   createExpense, createUsage, newId, PRESET_CATEGORIES, presetCategoryId, totalExpenses, usageCount, type Asset,
 } from '../../src/core/models.ts';
+import { customOrder } from '../../src/core/query.ts';
+import type { HomeModule } from '../../src/core/enums.ts';
 import { MemoryFileStore } from '../../src/data/files.ts';
 import {
-  DAMAGED_FILE, emptyLibrary, LIBRARY_FILE, loadLibrary, NewerLibraryError, PREVIOUS_FILE,
+  DAMAGED_FILE, emptyLibrary, encodeLibrary, LIBRARY_FILE, loadLibrary, NewerLibraryError, PREVIOUS_FILE,
 } from '../../src/data/library-file.ts';
 import { Library, TRASH_RETENTION_DAYS } from '../../src/data/library.ts';
 import { sampleAssets } from '../../src/data/samples.ts';
@@ -14,6 +16,7 @@ import { day, dec, makeAsset } from '../core/support.ts';
 
 const today = day('2024-06-01');
 const photo = 'data:image/png;base64,iVBORw0KGgo=';
+const instrument = { name: '乐器', symbol: 'tag', colorHex: '4DA3FF' };
 let files: MemoryFileStore;
 let library: Library;
 
@@ -28,6 +31,7 @@ const only = (): Asset => {
   assert.equal(library.state.assets.length, 1);
   return library.state.assets[0]!;
 };
+const assetBy = (id: string): Asset => library.state.assets.find((asset) => asset.id === id)!;
 const reopen = async () => (await loadLibrary(files)).state;
 const imageFiles = () => [...files.files.keys()].filter((name) => name.startsWith('image-'));
 
@@ -119,12 +123,13 @@ test('记录使用与撤销', async () => {
 test('费用的新增、修改和删除', async () => {
   await library.create(richAsset());
   const { id } = only();
-  const expense = createExpense({ amount: dec(5), day: today });
-  await library.saveExpense(id, expense);
-  await library.saveExpense(id, { ...expense, amount: dec(6) });
+  const fields = { amount: dec(5), day: today, kind: 'other', note: '', isIncludedInCost: true } as const;
+  await library.saveExpense(id, null, fields);
+  const added = only().expenses[1]!;
+  await library.saveExpense(id, added.id, { ...fields, amount: dec(6) });
   assert.equal(only().expenses.length, 2);
   assert.equal(totalExpenses(only()).toString(), '6.3');
-  await library.deleteExpense(id, expense.id);
+  await library.deleteExpense(id, added.id);
   assert.equal(only().expenses.length, 1);
 });
 
@@ -144,7 +149,7 @@ test('回收站：恢复与到期清理', async () => {
 
 test('更换图片后，旧文件在不再需要恢复时删除', async () => {
   await library.create(richAsset(), photo);
-  await library.update(only(), `${photo}AAAA`);
+  await library.update(only().id, (asset) => asset, `${photo}AAAA`);
   assert.equal(imageFiles().length, 2, '上一次保存的内容仍引用旧图片');
   await library.setPinned(only().id, true);
   assert.equal(imageFiles().length, 1);
@@ -162,11 +167,32 @@ test('删除分类后物品变为未分类，默认分类一并清除', async ()
 });
 
 test('分类新增与排序', async () => {
-  await library.saveCategory({ id: newId(), name: '乐器', symbol: 'tag', colorHex: '4DA3FF', sortOrder: 0, presetKey: null });
-  const ids = library.state.categories.map((category) => category.id);
-  assert.equal(library.state.categories.at(-1)?.name, '乐器');
-  await library.reorderCategories([...ids].reverse());
-  assert.deepEqual(library.state.categories.map((category) => category.id), [...ids].reverse());
+  await library.saveCategory(null, instrument);
+  const { id, ...added } = library.state.categories.at(-1)!;
+  assert.deepEqual(added, { ...instrument, sortOrder: 9, presetKey: null });
+  const original = library.state.categories.map((category) => category.id);
+  await library.moveCategory(id, -1);
+  const moved = [...original.slice(0, -2), id, original.at(-2)];
+  assert.deepEqual(library.state.categories.map((category) => category.id), moved);
+  assert.deepEqual((await reopen()).categories.map((category) => category.sortOrder), original.map((_, index) => index));
+  await library.moveCategory(moved[0]!, -1);
+  assert.deepEqual(library.state.categories.map((category) => category.id), moved, '已经在最前面');
+});
+
+test('修改预置分类时保留内置名称的标记', async () => {
+  const camera = presetCategoryId('camera');
+  await library.saveCategory(camera, { name: '相机', symbol: 'tag', colorHex: '000000' });
+  const { name, presetKey, sortOrder } = library.state.categories.find((category) => category.id === camera)!;
+  assert.deepEqual([name, presetKey, sortOrder], ['相机', 'camera', 2]);
+});
+
+test('自定义排序：新物品在最前，移动一位后保存', async () => {
+  for (const name of ['丙', '乙', '甲']) await library.create(makeAsset(name));
+  const names = () => customOrder(library.state.assets).map((asset) => asset.name).join('');
+  assert.equal(names(), '甲乙丙');
+  await library.moveAsset(library.state.assets.find((asset) => asset.name === '丙')!.id, -1);
+  assert.equal(names(), '甲丙乙');
+  assert.equal(customOrder((await reopen()).assets).map((asset) => asset.name).join(''), '甲丙乙');
 });
 
 test('示例数据有标记，可重复导入，可一键删除', async () => {
@@ -184,8 +210,8 @@ test('示例数据有标记，可重复导入，可一键删除', async () => {
 test('复制不带费用、使用记录和退役信息', async () => {
   await library.create(richAsset(), photo);
   await library.retire(only().id, today);
-  const id = await library.duplicate(only(), '相机 副本');
-  const copy = library.asset(id)!;
+  const id = await library.duplicate(only().id, (name) => `${name} 副本`);
+  const copy = assetBy(id);
   assert.deepEqual([copy.name, copy.status, copy.retiredDay], ['相机 副本', 'active', null]);
   assert.deepEqual([copy.expenses, copy.usage, copy.initialUsageCount], [[], [], 0]);
   assert.equal(await library.image(id), photo);
@@ -206,7 +232,7 @@ test('备份可以恢复到清空后的数据', async () => {
 test('覆盖导入会移除多余物品并还原改动', async () => {
   await library.create(richAsset());
   const backup = await library.makeBackup();
-  await library.update({ ...only(), name: '改过的名字' });
+  await library.update(only().id, (asset) => ({ ...asset, name: '改过的名字' }));
   await library.create(makeAsset('多余'));
   await library.replaceAll(backup);
   assert.equal(only().name, '相机');
@@ -215,7 +241,7 @@ test('覆盖导入会移除多余物品并还原改动', async () => {
 test('合并导入保留本地较新的版本、设置和分类', async () => {
   await library.create(richAsset());
   const backup = await library.makeBackup();
-  await library.update({ ...only(), name: '本地较新', updatedAt: '2999-01-01T00:00:00.000Z' });
+  await library.update(only().id, (asset) => ({ ...asset, name: '本地较新' }));
   await library.create(makeAsset('仅本地'));
   await library.updateSettings({ theme: 'light' });
   const extra = makeAsset('仅备份');
@@ -223,4 +249,101 @@ test('合并导入保留本地较新的版本、设置和分类', async () => {
   await library.merge({ ...backup, assets: [...newer, extra] });
   assert.deepEqual(new Set(library.state.assets.map((asset) => asset.name)), new Set(['本地较新', '仅本地', '仅备份']));
   assert.equal(library.state.settings.theme, 'light');
+});
+
+// 上一个操作还没保存完，下一个操作已经开始
+
+test('连续的操作都以最新数据为基础，不会互相覆盖', async () => {
+  await library.create(richAsset());
+  const { id } = only();
+  await Promise.all([
+    library.setPinned(id, true),
+    library.addUsage(id, createUsage({ day: today })),
+    library.update(id, (asset) => ({ ...asset, name: '新名称' })),
+  ]);
+  assert.deepEqual([only().name, only().isPinned, usageCount(only())], ['新名称', true, 13]);
+});
+
+test('连续开关两个首页模块，两次都生效', async () => {
+  const hide = (module: HomeModule) => library.updateSettings(({ homeModules }) => ({
+    homeModules: homeModules.map((item) => (item.module === module ? { ...item, isVisible: false } : item)),
+  }));
+  await Promise.all([hide('totals'), hide('perUse')]);
+  const hidden = library.state.settings.homeModules.filter((item) => !item.isVisible);
+  assert.deepEqual(hidden.map((item) => item.module), ['totals', 'perUse']);
+});
+
+test('连点两次上移，移动两位；随后修改名称不影响顺序', async () => {
+  const id = PRESET_CATEGORIES[3]!.id;
+  await Promise.all([
+    library.moveCategory(id, -1),
+    library.moveCategory(id, -1),
+    library.saveCategory(id, { name: '影音', symbol: 'tag', colorHex: '000000' }),
+  ]);
+  assert.equal(library.state.categories[1]?.name, '影音');
+  assert.deepEqual(library.state.categories.map((category) => category.sortOrder), PRESET_CATEGORIES.map((_, index) => index));
+});
+
+test('刚恢复的物品不会随回收站一起清空', async () => {
+  await library.create(richAsset());
+  await library.create(makeAsset('另一件'));
+  const ids = library.state.assets.map((asset) => asset.id);
+  await Promise.all(ids.map((id) => library.moveToTrash(id)));
+  await Promise.all([library.restoreFromTrash(ids[0]!), library.deletePermanently(ids)]);
+  assert.equal(only().name, '相机');
+});
+
+test('已经删除的分类和费用不能再修改，不会重新出现', async () => {
+  await library.create(richAsset());
+  const { id, expenses: [expense] } = only();
+  const camera = presetCategoryId('camera');
+  const results = await Promise.allSettled([
+    library.deleteCategory(camera), library.saveCategory(camera, instrument),
+    library.deleteExpense(id, expense!.id), library.saveExpense(id, expense!.id, expense!),
+  ]);
+  assert.deepEqual(results.map((result) => result.status), ['fulfilled', 'rejected', 'fulfilled', 'rejected']);
+  assert.equal(library.state.categories.length, PRESET_CATEGORIES.length - 1);
+  assert.equal(only().expenses.length, 0);
+});
+
+test('改完立刻复制或导出，用的是改动之后的内容', async () => {
+  await library.create(richAsset());
+  const { id } = only();
+  const [, copyID, backup] = await Promise.all([
+    library.update(id, (asset) => ({ ...asset, name: '新名称' })),
+    library.duplicate(id, (name) => `${name} 副本`),
+    library.makeBackup(),
+  ]);
+  assert.equal(assetBy(copyID).name, '新名称 副本');
+  assert.deepEqual(backup.assets.map((asset) => asset.name), ['新名称', '新名称 副本']);
+});
+
+// 写入的内容下次必须能读出来
+
+test('覆盖导入没有设置的备份后，默认分类不会指向不存在的分类', async () => {
+  await library.saveCategory(null, instrument);
+  const custom = library.state.categories.at(-1)!.id;
+  const backup = { ...await library.makeBackup(), settings: null, categories: PRESET_CATEGORIES };
+  await library.updateSettings({ defaultCategoryID: custom });
+  await library.replaceAll(backup);
+  assert.equal(library.state.settings.defaultCategoryID, null);
+});
+
+test('已保存的数据里默认分类不存在时，读取后改为未分类', async () => {
+  const state = emptyLibrary();
+  files.files.set(LIBRARY_FILE, encodeLibrary({ ...state, settings: { ...state.settings, defaultCategoryID: newId() } }));
+  assert.equal((await reopen()).settings.defaultCategoryID, null);
+});
+
+test('会让数据无法读取的操作被拒绝，已有数据不变', async () => {
+  await library.create(richAsset());
+  const before = library.state;
+  const { id, expenses } = only();
+  // 分类不存在、退役早于购入、费用编号与本地物品重复。
+  await assert.rejects(library.update(id, (asset) => ({ ...asset, categoryID: newId() })));
+  await assert.rejects(library.retire(id, day('2000-01-01')));
+  const backup = await library.makeBackup();
+  await assert.rejects(library.merge({ ...backup, assets: [makeAsset('冲突', { expenses })] }));
+  assert.equal(library.state, before);
+  assert.deepEqual(await reopen(), before);
 });

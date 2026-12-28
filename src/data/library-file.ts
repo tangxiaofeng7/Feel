@@ -44,7 +44,19 @@ export function decodeLibrary(text: string): LibraryState {
     images,
   };
   validate(state);
-  return state;
+  return dropDanglingReferences(state);
+}
+
+/** 去掉指向已不存在的物品和分类的引用，例如刚删除的物品的图片。 */
+export function dropDanglingReferences(state: LibraryState): LibraryState {
+  const { settings: { defaultCategoryID }, categories, images } = state;
+  const assetIDs = new Set(state.assets.map((asset) => asset.id));
+  const isKnown = defaultCategoryID === null || categories.some((category) => category.id === defaultCategoryID);
+  return {
+    ...state,
+    settings: isKnown ? state.settings : { ...state.settings, defaultCategoryID: null },
+    images: new Map([...images].filter(([id]) => assetIDs.has(id))),
+  };
 }
 
 export interface LoadedLibrary {

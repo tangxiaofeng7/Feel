@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { goBack } from '../app/router.ts';
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useNavigation } from '../app/router.ts';
 import { t } from '../i18n/index.ts';
 import { Icon, type IconName } from './icons.tsx';
 
@@ -12,7 +12,7 @@ export function IconButton({ icon, label, onClick, disabled }: {
   icon: IconName; label: string; onClick: () => void; disabled?: boolean;
 }) {
   return (
-    <button type="button" class="icon-button" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
+    <button type="button" class="icon-button" aria-label={label} title={label} onClick={() => onClick()} disabled={disabled}>
       <Icon name={icon} />
     </button>
   );
@@ -22,7 +22,8 @@ export function IconButton({ icon, label, onClick, disabled }: {
 export function Page({ title, showsBack = false, actions, children }: {
   title: string; showsBack?: boolean; actions?: ComponentChildren; children: ComponentChildren;
 }) {
-  useEffect(() => {
+  const { goBack } = useNavigation();
+  useLayoutEffect(() => {
     document.title = `${title} · ${t.app.appName}`;
   }, [title]);
   return (
@@ -155,8 +156,13 @@ export function Sheet({ title, onClose, children }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleID = useId();
-  // 按下和松开都在面板外才算点外面，否则拖选文字时松手会误关。
+  // 按下和松开都在面板外才算点外面，否则拖选文字时会误关。只有一头在外面时，click 的目标也是面板本身，所以要看坐标。
   const startedOutside = useRef(false);
+  const isOutside = (event: MouseEvent) => {
+    const { left, right, top, bottom } = ref.current!.getBoundingClientRect();
+    const isInside = event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom;
+    return event.target === ref.current && !isInside;
+  };
   useLayoutEffect(() => ref.current?.showModal(), []);
   return (
     <dialog
@@ -168,9 +174,9 @@ export function Sheet({ title, onClose, children }: {
         onClose();
       }}
       onPointerDown={(event) => {
-        startedOutside.current = event.target === ref.current;
+        startedOutside.current = isOutside(event);
       }}
-      onClick={(event) => event.target === ref.current && startedOutside.current && onClose()}
+      onClick={(event) => startedOutside.current && isOutside(event) && onClose()}
     >
       <div class="sheet-body">
         <h2 id={titleID}>{title}</h2>
@@ -190,8 +196,12 @@ export function EditorSheet({ title, canSave, onSave, onClose, children }: {
     if (await onSave()) onClose();
     else setIsSaving(false);
   };
+  // 保存完成前不能关闭，否则再次打开时看到和保存的都是旧内容。
+  const close = () => {
+    if (!isSaving) onClose();
+  };
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={close}>
       <form
         class="stack"
         onSubmit={(event) => {
@@ -201,7 +211,7 @@ export function EditorSheet({ title, canSave, onSave, onClose, children }: {
       >
         {children}
         <div class="button-row">
-          <button type="button" class="button" onClick={onClose}>{t.common.cancel}</button>
+          <button type="button" class="button" onClick={close} disabled={isSaving}>{t.common.cancel}</button>
           <button type="submit" class="button is-primary" disabled={!canSave || isSaving}>{t.common.save}</button>
         </div>
       </form>

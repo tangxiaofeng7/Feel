@@ -17,8 +17,8 @@ import { CategoryIcon, Icon } from '../ui/icons.tsx';
 const filters = { text: '', categoryID: null as string | null, status: null as AssetStatus | null };
 
 export function HomePage() {
-  const app = useApp();
-  const { settings, assets, categories } = app.state;
+  const { perform, portfolio, calculator, categoryNames, today, state: { settings, assets, categories } } = useApp();
+  const { defaultSort, sortAscending, showsRetired, showsSold } = settings;
   const [text, setText] = useState(filters.text);
   const [categoryID, setCategoryID] = useState(filters.categoryID);
   const [status, setStatus] = useState(filters.status);
@@ -27,13 +27,15 @@ export function HomePage() {
 
   const selectedCategory = categories.some((category) => category.id === categoryID) ? categoryID : null;
   const tracked = useMemo(() => assets.filter(isTracked), [assets]);
-  const summary = useMemo(() => app.portfolio.summary(tracked, app.today), [tracked, app.today, settings]);
+  const summary = useMemo(() => portfolio.summary(tracked, today), [portfolio, tracked, today]);
   const results = useMemo(
     () => queryAssets(tracked, {
-      text, categoryID: selectedCategory, status, sort: settings.defaultSort, ascending: settings.sortAscending,
-      showsRetired: settings.showsRetired, showsSold: settings.showsSold,
-    }, { categoryNames: app.categoryNames, calculator: app.calculator, today: app.today }),
-    [tracked, app.state, app.today, text, selectedCategory, status],
+      text, categoryID: selectedCategory, status, sort: defaultSort, ascending: sortAscending, showsRetired, showsSold,
+    }, { categoryNames, calculator, today }),
+    [
+      tracked, text, selectedCategory, status, defaultSort, sortAscending, showsRetired, showsSold,
+      categoryNames, calculator, today,
+    ],
   );
 
   const isGrid = settings.layout === 'grid';
@@ -41,7 +43,7 @@ export function HomePage() {
     <>
       <IconButton
         icon={isGrid ? 'list' : 'grid'} label={isGrid ? t.home.switchToList : t.home.switchToGrid}
-        onClick={() => app.perform(() => app.library.updateSettings({ layout: isGrid ? 'list' : 'grid' }))}
+        onClick={() => perform((library) => library.updateSettings({ layout: isGrid ? 'list' : 'grid' }))}
       />
       <a class="button is-primary is-round" href={hrefTo('new')} aria-label={t.home.add}><Icon name="add" /></a>
     </>
@@ -65,7 +67,7 @@ export function HomePage() {
                 return (
                   <Chip key={category.id} isSelected={isSelected} onClick={() => setCategoryID(isSelected ? null : category.id)}>
                     <CategoryIcon symbol={category.symbol} size={16} />
-                    {app.categoryNames.get(category.id)}
+                    {categoryNames.get(category.id)}
                   </Chip>
                 );
               })}
@@ -83,8 +85,8 @@ export function HomePage() {
         </label>
         <button type="button" class="button sort-button" onClick={() => setShowsSort(true)}>
           <span class="visually-hidden">{t.sort.title}</span>
-          <span>{sortTitle(settings.defaultSort)}</span>
-          {settings.defaultSort !== 'custom' && (settings.sortAscending ? '↑' : '↓')}
+          <span>{sortTitle(defaultSort)}</span>
+          {defaultSort !== 'custom' && (sortAscending ? '↑' : '↓')}
         </button>
       </div>
       <div class="chips" role="group" aria-label={t.field.status}>
@@ -98,7 +100,7 @@ export function HomePage() {
         : (
           <ul class={cx('tiles', isGrid ? 'is-grid' : 'is-list')}>
             {results.map((asset) => (
-              <AssetTile key={asset.id} asset={asset} cost={app.calculator.evaluate(asset, app.today)} />
+              <AssetTile key={asset.id} asset={asset} cost={calculator.evaluate(asset, today)} />
             ))}
           </ul>
         )}
@@ -108,11 +110,11 @@ export function HomePage() {
 }
 
 function EmptyHome() {
-  const { library, perform, today } = useApp();
+  const { perform, today } = useApp();
   return (
     <EmptyState icon="sticker" title={t.home.emptyTitle} message={t.home.emptyMessage}>
       <a class="button is-primary" href={hrefTo('new')}><Icon name="add" />{t.home.addFirst}</a>
-      <button type="button" class="button" onClick={() => perform(() => library.importSamples(sampleAssets(today)))}>
+      <button type="button" class="button" onClick={() => perform((library) => library.importSamples(sampleAssets(today)))}>
         {t.sample.importAction}
       </button>
     </EmptyState>
@@ -169,14 +171,14 @@ function Chip({ isSelected, onClick, children }: {
 }
 
 function SortSheet({ onClose }: { onClose: () => void }) {
-  const { library, perform, state: { settings } } = useApp();
+  const { perform, state: { settings } } = useApp();
   return (
     <Sheet title={t.sort.title} onClose={onClose}>
       <div class="menu">
         {ASSET_SORTS.map((sort: AssetSort) => (
           <button
             key={sort} type="button" aria-pressed={settings.defaultSort === sort}
-            onClick={() => perform(() => library.updateSettings({ defaultSort: sort }))}
+            onClick={() => perform((library) => library.updateSettings({ defaultSort: sort }))}
           >
             <span class="menu-label">{sortTitle(sort)}</span>
             {settings.defaultSort === sort && <Icon name="check" />}
@@ -192,13 +194,13 @@ function SortSheet({ onClose }: { onClose: () => void }) {
 }
 
 export function SortDirection() {
-  const { library, perform, state: { settings } } = useApp();
+  const { perform, state: { settings } } = useApp();
   return (
     <Segmented
       label={t.sort.direction}
       value={settings.sortAscending ? 'ascending' : 'descending'}
       options={[{ value: 'descending', label: t.sort.descending }, { value: 'ascending', label: t.sort.ascending }]}
-      onChange={(value) => perform(() => library.updateSettings({ sortAscending: value === 'ascending' }))}
+      onChange={(value) => perform((library) => library.updateSettings({ sortAscending: value === 'ascending' }))}
     />
   );
 }
