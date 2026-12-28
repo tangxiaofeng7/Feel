@@ -1,0 +1,11 @@
+{
+  "app": {
+    "bundleName": "cn.txf7.feel",
+    "vendor": "Feel",
+    // 两个版本号由 tools/harmony.mjs 按 package.json 更新。
+    "versionCode": 200,
+    "versionName": "0.2.0",
+    "icon": "$media:app_icon",
+    "label": "$string:app_name"
+  }
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与 src/styles.css 的背景色一致。 -->
+    <color name="background_dark">#0d0e10</color>
+    <color name="background_light">#f3f4ef</color>
+
+    <!-- DayNight 让网页能得知系统的深浅色设置。 -->
+    <style name="Theme.Feel" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/background_dark</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,32 @@
+# 依赖与编译产物
+node_modules/
+dist/
+build/
+*.apk
+*.ipa
+*.hap
+
+# iPhone SDK（自行下载，不可再分发）
+.sdk/
+
+# 鸿蒙：网页由 tools/harmony.mjs 复制，其余由 DevEco Studio 生成
+native/harmony/entry/src/main/resources/rawfile/
+native/harmony/**/.preview/
+native/harmony/.hvigor/
+native/harmony/oh_modules/
+native/harmony/**/oh-package-lock.json5
+local.properties
+
+# 签名与本地配置，切勿提交
+*.keystore
+*.jks
+*.p12
+*.p7b
+*.cer
+.env
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

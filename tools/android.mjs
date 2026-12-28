@@ -1,0 +1,105 @@
+/**
+ * 编译安卓安装包 build/Feel.apk。直接调用 Android SDK 里的工具，不需要 Gradle。
+ * 加 --debug 时可用 Chrome 的 chrome://inspect 调试网页。
+ * 需要：Android SDK（platforms、build-tools）和 JDK 11 以上。
+ */
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import {
+  androidSDK, buildNumber, buildPages, filesUnder, firstExisting, isWindows, newestIn, output, root, run, version, zipEntries,
+} from './common.mjs';
+import { makeZip } from './zip.mjs';
+
+const MIN_SDK = 26;
+const TARGET_SDK = 36;
+
+const isDebug = process.argv.includes('--debug');
+const source = join(root, 'native/android');
+const work = join(output, 'android');
+const sdk = androidSDK();
+const executable = isWindows ? '.exe' : '';
+
+const buildTools = newestIn(join(sdk, 'build-tools'));
+const platform = firstExisting([join(newestIn(join(sdk, 'platforms')) ?? '', 'android.jar')]);
+if (!buildTools) throw new Error('Android SDK 里没有 build-tools，请在 SDK Manager 中安装。');
+if (!platform) throw new Error('Android SDK 里没有任何平台，请在 SDK Manager 中安装 Android 14 以上的 SDK Platform。');
+
+const jdk = firstExisting([
+  process.env.JAVA_HOME,
+  isWindows && join(process.env.ProgramFiles ?? '', 'Android/Android Studio/jbr'),
+  '/Applications/Android Studio.app/Contents/jbr/Contents/Home',
+]);
+const java = (name) => (jdk ? join(jdk, 'bin', name + executable) : name);
+const tool = (name) => join(buildTools, name + executable);
+
+buildPages();
+await rm(work, { recursive: true, force: true });
+for (const name of ['linked', 'dex']) await mkdir(join(work, name), { recursive: true });
+
+console.log('编译资源…');
+run(tool('aapt2'), ['compile', '--dir', join(source, 'res'), '-o', join(work, 'resources.zip')]);
+run(tool('aapt2'), [
+  'link', '-o', join(work, 'linked'), '--output-to-dir', '-I', platform,
+  '--manifest', join(source, 'AndroidManifest.xml'), '--java', join(work, 'generated'),
+  '--min-sdk-version', String(MIN_SDK), '--target-sdk-version', String(TARGET_SDK),
+  '--version-code', String(buildNumber), '--version-name', version,
+  ...(isDebug ? ['--debug-mode'] : []),
+  join(work, 'resources.zip'),
+]);
+
+console.log('编译 Java…');
+run(java('javac'), [
+  '--release', '11', '-encoding', 'UTF-8', '-Xlint:all,-options,-deprecation,-serial', '-Werror',
+  '-classpath', platform, '-d', join(work, 'classes'),
+  ...await filesUnder(join(source, 'java')), ...await filesUnder(join(work, 'generated')),
+]);
+run(java('java'), [
+  '-cp', join(buildTools, 'lib/d8.jar'), 'com.android.tools.r8.D8', '--release',
+  '--min-api', String(MIN_SDK), '--lib', platform, '--output', join(work, 'dex'),
+  ...await filesUnder(join(work, 'classes')),
+]);
+
+console.log('打包并签名…');
+const entries = [
+  ...await zipEntries(join(work, 'linked')),
+  { name: 'classes.dex', data: await readFile(join(work, 'dex/classes.dex')) },
+  ...await zipEntries(join(root, 'dist'), 'assets/web/'),
+];
+// 安卓 11 以上要求 resources.arsc 不压缩并按 4 字节对齐。
+const unsigned = join(work, 'unsigned.apk');
+await writeFile(unsigned, makeZip(entries.map((entry) => ({ ...entry, isStored: entry.name === 'resources.arsc' }))));
+const aligned = join(work, 'aligned.apk');
+run(tool('zipalign'), ['-f', '4', unsigned, aligned]);
+
+const { keystore, password } = await signingKey();
+const apk = join(output, isDebug ? 'Feel-debug.apk' : 'Feel.apk');
+run(java('java'), [
+  '-jar', join(buildTools, 'lib/apksigner.jar'), 'sign',
+  '--ks', keystore, '--ks-pass', `pass:${password}`, '--v4-signing-enabled', 'false',
+  '--out', apk, aligned,
+]);
+console.log(`完成：${apk}`);
+
+/**
+ * 默认使用本机的安卓调试密钥，没有就创建。换了密钥，新安装包就无法覆盖旧版本。
+ * 正式发布请设置 FEEL_KEYSTORE 和 FEEL_KEYSTORE_PASSWORD，密钥不要放进仓库。
+ */
+async function signingKey() {
+  if (process.env.FEEL_KEYSTORE) {
+    return { keystore: process.env.FEEL_KEYSTORE, password: process.env.FEEL_KEYSTORE_PASSWORD ?? '' };
+  }
+  // 安卓工具约定的公开口令，并非秘密。
+  const password = 'android';
+  const keystore = join(homedir(), '.android/debug.keystore');
+  if (!existsSync(keystore)) {
+    await mkdir(join(homedir(), '.android'), { recursive: true });
+    run(java('keytool'), [
+      '-genkeypair', '-keystore', keystore, '-storepass', password, '-keypass', password,
+      '-alias', 'androiddebugkey', '-dname', 'CN=Android Debug,O=Android,C=US',
+      '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10950',
+    ]);
+  }
+  return { keystore, password };
+}

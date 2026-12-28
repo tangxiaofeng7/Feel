@@ -1,0 +1,8 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "feel",
+  "version": "1.0.0",
+  "description": "Feel 的鸿蒙外壳",
+  "license": "MIT",
+  "dependencies": {}
+}
