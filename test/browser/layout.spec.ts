@@ -43,16 +43,21 @@ for (const [locale, t] of Object.entries(LANGUAGES)) {
       });
     }
 
-    test.describe(() => {
-      test.use({ viewport: SIZES[0]! });
-      test('最小的屏幕加两倍字号时，内容仍在屏幕内', ({ app }) => auditEveryScreen(app, t, async (page) => {
-        await page.evaluate(() => {
-          document.documentElement.style.fontSize = '200%';
-        });
-        // 字这么大时换行很多是正常的，只检查有没有超出屏幕。
-        return (await auditLayout(page)).filter((problem) => /溢出|超出/.test(problem));
-      }));
-    });
+    // 都用最小的屏幕。文字变大或变宽后换行很多是正常的，只检查有没有超出屏幕。
+    const STYLES = {
+      两倍字号: ':root { font-size: 200% }',
+      // iPhone 的数字比 Windows 的宽。拉开字距来模拟，结果不受本机装了哪些字体影响。
+      较宽的字体: '* { letter-spacing: 0.08em !important }',
+    };
+    for (const [name, content] of Object.entries(STYLES)) {
+      test.describe(() => {
+        test.use({ viewport: SIZES[0]! });
+        test(`${name}时内容仍在屏幕内`, ({ app }) => auditEveryScreen(app, t, async (page) => {
+          await page.addStyleTag({ content });
+          return (await auditLayout(page)).filter((problem) => /溢出|超出/.test(problem));
+        }));
+      });
+    }
 
     for (const theme of ['dark', 'light'] as const) {
       test.describe(() => {

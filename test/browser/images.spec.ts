@@ -50,7 +50,12 @@ test('选图、去背景、加白边、裁剪，保存后仍在', async ({ app, 
   await app.button('裁剪').click();
   const frame = page.locator('.crop-frame');
   const preview = frame.locator('img');
+  await expect(preview).toBeVisible();
+  // 不缩放时，图片较短的一边正好填满裁剪框。
+  const { width: normal, height: tall } = (await preview.boundingBox())!;
+  expect(Math.min(normal, tall)).toBeCloseTo((await frame.boundingBox())!.width, 0);
   await page.getByRole('slider', { name: '缩放' }).fill('2');
+  await expect.poll(async () => (await preview.boundingBox())!.width / normal).toBeCloseTo(2, 1);
   const before = await preview.getAttribute('style');
   const box = (await frame.boundingBox())!;
   await page.mouse.move(box.x + 100, box.y + 100);

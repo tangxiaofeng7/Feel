@@ -157,7 +157,10 @@ function CropSheet({ image, onClose, onCrop }: {
         {size && (
           <img
             src={image} alt="" draggable={false}
-            style={{ width: size.width, height: size.height, transform: `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)` }}
+            style={{
+              width: `${size.width}px`, height: `${size.height}px`,
+              transform: `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`,
+            }}
           />
         )}
       </div>

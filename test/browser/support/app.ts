@@ -185,6 +185,29 @@ export class App {
   }
 }
 
+/**
+ * 浏览器会悄悄忽略无效的内联样式，例如没有单位的 width（Preact 11 不会自动加 px）。
+ * 在网页里改为输出错误，于是任何一个测试遇到都会失败。
+ */
+function reportInvalidStyles(): void {
+  const { get } = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'style')!;
+  Object.defineProperty(HTMLElement.prototype, 'style', {
+    get(this: HTMLElement) {
+      return new Proxy(get!.call(this) as Record<string, unknown> & object, {
+        get: (style, key: string) => {
+          const value = style[key];
+          return typeof value === 'function' ? value.bind(style) as unknown : value;
+        },
+        set: (style, key: string, value: unknown) => {
+          style[key] = value;
+          if (value !== '' && style[key] === '') console.error(`无效的样式 ${key}: ${String(value)}`);
+          return true;
+        },
+      });
+    },
+  });
+}
+
 interface Fixtures {
   /** 打开 App 之前已经保存的数据，默认没有。 */
   readonly saved: SavedData | null;
@@ -201,8 +224,10 @@ export const test = base.extend<Fixtures>({
   // 停住时钟，只有测试主动推进时才会触发定时器和 requestAnimationFrame。
   // useEffect 因此永远等不到绘制，凡是依赖它的功能都会稳定失败，而不是偶尔失败。
   page: async ({ page }, use) => {
-    await page.clock.install({ time: new Date(Date.parse(NOW) - 1000) });
+    // 装好之后时钟会先走起来，只能停在将来的时刻。提前一小时，机器再慢也不会错过。
+    await page.clock.install({ time: new Date(Date.parse(NOW) - 3_600_000) });
     await page.clock.pauseAt(new Date(NOW));
+    await page.addInitScript(reportInvalidStyles);
     await use(page);
   },
   problems: async ({ page }, use) => {
