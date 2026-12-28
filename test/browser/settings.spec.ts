@@ -115,7 +115,8 @@ test.describe('分类管理', () => {
     await app.goTo('categories');
     await app.button('新增分类').click();
     await app.field('名称').fill('乐器');
-    await app.button('guitar').click();
+    await app.button('吉他').click();
+    await app.button('紫色').click();
     await app.sheet.getByRole('button', { name: '保存' }).click();
     await expect(rows.last()).toHaveText('乐器');
     await page.locator('.reorder-row').last().getByRole('button', { name: '上移' }).click();

@@ -10,10 +10,15 @@ import { AssetImage } from '../ui/asset.tsx';
 import {
   Card, ConfirmSheet, EditorSheet, EmptyState, Field, FieldGroup, IconButton, Page, type Confirmation,
 } from '../ui/basics.tsx';
-import { CATEGORY_ICONS, CategoryIcon, Icon, safeColor } from '../ui/icons.tsx';
+import { CATEGORY_SYMBOLS, CategoryIcon, Icon, safeColor, type CategorySymbol } from '../ui/icons.tsx';
 import { MoveButtons } from './settings.tsx';
 
-const COLORS = ['4DA3FF', '7C8CFF', 'C77DFF', 'FF6F91', 'E07A5F', 'FF9F45', 'F2C14E', '6BCB77', '2EC4B6', '8D99AE'];
+const SYMBOL_NAMES: Readonly<Record<CategorySymbol, string>> = t.symbol;
+const COLORS = [
+  ['4DA3FF', t.color.blue], ['7C8CFF', t.color.indigo], ['C77DFF', t.color.purple], ['FF6F91', t.color.pink],
+  ['E07A5F', t.color.terracotta], ['FF9F45', t.color.orange], ['F2C14E', t.color.yellow], ['6BCB77', t.color.green],
+  ['2EC4B6', t.color.teal], ['8D99AE', t.color.gray],
+] as const;
 
 export function CategoriesPage() {
   const { perform, state: { categories, assets } } = useApp();
@@ -78,8 +83,11 @@ function CategorySheet({ category, onClose, onDelete }: {
       </Field>
       <FieldGroup label={t.category.icon}>
         <div class="options" role="group" aria-label={t.category.icon}>
-          {Object.keys(CATEGORY_ICONS).map((key) => (
-            <button key={key} type="button" aria-label={key} aria-pressed={key === symbol} onClick={() => setSymbol(key)}>
+          {CATEGORY_SYMBOLS.map((key) => (
+            <button
+              key={key} type="button" aria-label={SYMBOL_NAMES[key]} aria-pressed={key === symbol}
+              onClick={() => setSymbol(key)}
+            >
               <CategoryIcon symbol={key} color={colorHex} />
             </button>
           ))}
@@ -87,8 +95,11 @@ function CategorySheet({ category, onClose, onDelete }: {
       </FieldGroup>
       <FieldGroup label={t.category.color}>
         <div class="options" role="group" aria-label={t.category.color}>
-          {COLORS.map((color) => (
-            <button key={color} type="button" aria-label={`#${color}`} aria-pressed={color === colorHex} onClick={() => setColorHex(color)}>
+          {COLORS.map(([color, label]) => (
+            <button
+              key={color} type="button" aria-label={label} aria-pressed={color === colorHex}
+              onClick={() => setColorHex(color)}
+            >
               <span class="color-dot" style={{ background: safeColor(color) }} />
             </button>
           ))}

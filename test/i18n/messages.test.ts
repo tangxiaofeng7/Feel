@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { en } from '../../src/i18n/en.ts';
+import { t } from '../../src/i18n/index.ts';
+import { categoryTitle } from '../../src/i18n/titles.ts';
 import { zh } from '../../src/i18n/zh.ts';
 
 type Entry = readonly [path: string, message: unknown];
@@ -31,6 +33,13 @@ test('两种语言都用到了全部参数', () => {
       assert.ok(textOf(message, ...values).includes(String(value)), `中文 ${path}`);
       assert.ok(textOf(english.get(path), ...values).includes(String(value)), `英文 ${path}`);
     }
+  }
+});
+
+test('备份里的分类代号不认识时显示为未分类，包括对象自带的名称', () => {
+  for (const presetKey of ['unknown', 'constructor', 'toString', '__proto__']) {
+    const category = { id: 'x', name: '', symbol: 'tag', colorHex: '000000', sortOrder: 0, presetKey };
+    assert.equal(categoryTitle(category), t.category.none, presetKey);
   }
 });
 

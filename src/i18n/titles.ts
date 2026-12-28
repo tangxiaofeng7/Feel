@@ -45,7 +45,8 @@ export function categoryTitle(category: Category | undefined): string {
 }
 
 export function presetTitle(key: string | null): string | null {
-  return key !== null && key in t.preset ? t.preset[key as keyof typeof t.preset] : null;
+  // key 可能来自备份文件。用 in 判断会把 constructor 等对象自带的名称也算进去。
+  return key !== null && Object.hasOwn(t.preset, key) ? t.preset[key as keyof typeof t.preset] : null;
 }
 
 const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });

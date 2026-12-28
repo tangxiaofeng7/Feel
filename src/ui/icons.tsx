@@ -8,13 +8,16 @@ import {
 } from 'lucide-preact';
 
 /** 分类图标代号 → 图标。代号会写进备份，只增加不改名。 */
-export const CATEGORY_ICONS: Readonly<Record<string, LucideIcon>> = {
+const CATEGORY_ICONS = {
   phone: Smartphone, laptop: Laptop, monitor: Monitor, headphones: Headphones, camera: Camera, gamepad: Gamepad2,
   tv: Tv, car: Car, motorbike: Motorbike, plane: Plane, sofa: Sofa, bed: BedDouble, fridge: Refrigerator,
   washer: WashingMachine, lamp: Lamp, shirt: Shirt, shoes: Footprints, bag: ShoppingBag, backpack: Backpack,
   watch: Watch, glasses: Glasses, gem: Gem, book: Book, guitar: Guitar, dumbbell: Dumbbell, tent: Tent,
   pet: PawPrint, plant: Leaf, tools: Wrench, gift: Gift, tag: Tag, box: Box,
-};
+} satisfies Record<string, LucideIcon>;
+
+export type CategorySymbol = keyof typeof CATEGORY_ICONS;
+export const CATEGORY_SYMBOLS = Object.keys(CATEGORY_ICONS) as CategorySymbol[];
 
 const UI_ICONS = {
   add: Plus, alert: CircleAlert, archive: Archive, back: ArrowLeft, calendarAdd: CalendarPlus, camera: Camera,
@@ -34,7 +37,8 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 }
 
 export function CategoryIcon({ symbol, color, size = 20 }: { symbol: string; color?: string; size?: number }) {
-  const Shape = CATEGORY_ICONS[symbol] ?? Tag;
+  // symbol 可能来自备份文件，不认识的显示为标签。
+  const Shape = Object.hasOwn(CATEGORY_ICONS, symbol) ? CATEGORY_ICONS[symbol as CategorySymbol] : Tag;
   return <Shape size={size} color={color ? safeColor(color) : 'currentColor'} aria-hidden="true" />;
 }
 

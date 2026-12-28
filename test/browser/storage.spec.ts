@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type App } from './support/app.ts';
-import { idOf, store, TYPICAL } from './support/data.ts';
+import { asset, idOf, store, TYPICAL } from './support/data.ts';
 
 // 数据安全：读写失败、文件损坏，以及备份和恢复。
 
@@ -55,6 +55,18 @@ test.describe('数据文件有问题时', () => {
     await page.goto('https://feel.invalid/index.html');
     await expect(page.locator('#app')).toContainText('请先升级 App');
     expect([...shell.files]).toEqual([[LIBRARY, newer]]);
+  });
+});
+
+test.describe('备份里有不认识的分类代号时', () => {
+  // constructor 是每个对象都有的属性，直接用它查表会得到一个函数。
+  const category = { id: idOf(900), name: '', symbol: 'constructor', colorHex: 'xyz', sortOrder: 0, presetKey: 'constructor' };
+  test.use({ saved: { categories: [category], assets: [asset(1, '相机', '100', '2026-12-01', { categoryID: category.id })] } });
+
+  test('显示默认图标和“未分类”，搜索正常', async ({ app }) => {
+    await expect(app.tiles.locator('.asset-image svg')).toBeVisible();
+    await app.field('搜索名称、分类、标签、备注').fill('未分类');
+    await expect(app.tileNames).toHaveText(['相机']);
   });
 });
 
