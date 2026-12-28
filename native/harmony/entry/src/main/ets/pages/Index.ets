@@ -49,6 +49,8 @@ struct Index {
           this.chooseFile(event.fileSelector, event.result);
           return true;
         })
+        // 系统内存不足时可能结束网页进程。数据都已保存，重新打开页面即可。
+        .onRenderExited(() => this.controller.loadUrl(`${ORIGIN}index.html`))
     }
     .backgroundColor(this.isDark ? DARK_BACKGROUND : LIGHT_BACKGROUND)
   }
