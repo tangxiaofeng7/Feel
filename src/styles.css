@@ -359,6 +359,7 @@ input[type='range'] { width: 100%; min-height: 32px; accent-color: var(--accent-
 .sheet {
   width: min(100%, 520px);
   max-width: none;
+  max-height: 88vh;
   max-height: min(88vh, 88dvh);
   margin: auto auto 0;
   padding: 0;

@@ -158,6 +158,16 @@ test.describe('前一个操作还没有保存完', () => {
     await expect(app.page.getByRole('group', { name: '分类' })).toHaveCount(0);
   });
 
+  test('连点两次“用了一次”，记两次', async ({ app, shell }) => {
+    await app.openAsset('相机');
+    shell.pause();
+    await app.button('用了一次：相机').click();
+    await app.button('用了一次：相机').click();
+    await shell.resume();
+    // 原来有 3 次。
+    await expect(app.metric('使用次数')).toHaveText('5 次');
+  });
+
   test('连点两次上移，移动两位', async ({ app, shell }) => {
     await app.goTo('categories');
     shell.pause();
@@ -209,6 +219,15 @@ test.describe('前一个操作还没有保存完', () => {
 test('新增后回到首页，再按一次返回就退出，不会停在重复的首页', async ({ app, page }) => {
   await app.add({ 名称: '相机', 购入价格: '100' });
   await app.add({ 名称: '镜头', 购入价格: '100' });
+  await app.pressSystemBack();
+  await expect(page).toHaveURL('about:blank');
+});
+
+test('切换标签页不留下返回记录，按一次返回就退出', async ({ app, page }) => {
+  for (const name of ['心愿', '趋势', '设置', '资产', '设置']) {
+    await page.getByRole('navigation').getByRole('link', { name }).click();
+    await expect(app.title).toHaveText(name);
+  }
   await app.pressSystemBack();
   await expect(page).toHaveURL('about:blank');
 });
