@@ -1,0 +1,10 @@
+{
+  // 在 Node.js 里运行，并引用 src 和 tools 的代码。
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": [".", "../src/globals.d.ts"]
+}

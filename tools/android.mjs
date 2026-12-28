@@ -8,9 +8,10 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
-  androidSDK, buildNumber, buildPages, filesUnder, firstExisting, isWindows, newestIn, output, root, run, version, zipEntries,
+  androidSDK, buildNumber, buildPages, exe, filesUnder, firstExisting, isWindows, newestIn, output, root, run, version,
+  zipEntries,
 } from './common.mjs';
-import { makeZip } from './zip.mjs';
+import { makeZip, readZip } from './zip.mjs';
 
 const MIN_SDK = 26;
 const TARGET_SDK = 36;
@@ -19,7 +20,6 @@ const isDebug = process.argv.includes('--debug');
 const source = join(root, 'native/android');
 const work = join(output, 'android');
 const sdk = androidSDK();
-const executable = isWindows ? '.exe' : '';
 
 const buildTools = newestIn(join(sdk, 'build-tools'));
 const platform = firstExisting([join(newestIn(join(sdk, 'platforms')) ?? '', 'android.jar')]);
@@ -27,21 +27,25 @@ if (!buildTools) throw new Error('Android SDK 里没有 build-tools，请在 SDK
 if (!platform) throw new Error('Android SDK 里没有任何平台，请在 SDK Manager 中安装 Android 14 以上的 SDK Platform。');
 
 const jdk = firstExisting([
-  process.env.JAVA_HOME,
-  isWindows && join(process.env.ProgramFiles ?? '', 'Android/Android Studio/jbr'),
+  process.env['JAVA_HOME'],
+  isWindows && join(process.env['ProgramFiles'] ?? '', 'Android/Android Studio/jbr'),
   '/Applications/Android Studio.app/Contents/jbr/Contents/Home',
 ]);
-const java = (name) => (jdk ? join(jdk, 'bin', name + executable) : name);
-const tool = (name) => join(buildTools, name + executable);
+/** @param {string} name */
+const java = (name) => (jdk ? join(jdk, 'bin', name + exe) : name);
+/** @param {string} name */
+const tool = (name) => join(buildTools, name + exe);
 
 buildPages();
 await rm(work, { recursive: true, force: true });
-for (const name of ['linked', 'dex']) await mkdir(join(work, name), { recursive: true });
+await mkdir(join(work, 'dex'), { recursive: true });
 
 console.log('编译资源…');
 run(tool('aapt2'), ['compile', '--dir', join(source, 'res'), '-o', join(work, 'resources.zip')]);
+// 输出为一个文件再读取内容：在 Windows 上，aapt2 的 --output-to-dir 不会创建子目录，写入会失败。
+const linked = join(work, 'linked.apk');
 run(tool('aapt2'), [
-  'link', '-o', join(work, 'linked'), '--output-to-dir', '-I', platform,
+  'link', '-o', linked, '-I', platform,
   '--manifest', join(source, 'AndroidManifest.xml'), '--java', join(work, 'generated'),
   '--min-sdk-version', String(MIN_SDK), '--target-sdk-version', String(TARGET_SDK),
   '--version-code', String(buildNumber), '--version-name', version,
@@ -62,14 +66,13 @@ run(java('java'), [
 ]);
 
 console.log('打包并签名…');
-const entries = [
-  ...await zipEntries(join(work, 'linked')),
+const unsigned = join(work, 'unsigned.apk');
+await writeFile(unsigned, makeZip([
+  // aapt2 标明了哪些文件不能压缩：安卓 11 以上要求 resources.arsc 不压缩并按 4 字节对齐。
+  ...readZip(await readFile(linked)),
   { name: 'classes.dex', data: await readFile(join(work, 'dex/classes.dex')) },
   ...await zipEntries(join(root, 'dist'), 'assets/web/'),
-];
-// 安卓 11 以上要求 resources.arsc 不压缩并按 4 字节对齐。
-const unsigned = join(work, 'unsigned.apk');
-await writeFile(unsigned, makeZip(entries.map((entry) => ({ ...entry, isStored: entry.name === 'resources.arsc' }))));
+]));
 const aligned = join(work, 'aligned.apk');
 run(tool('zipalign'), ['-f', '4', unsigned, aligned]);
 
@@ -87,9 +90,8 @@ console.log(`完成：${apk}`);
  * 正式发布请设置 FEEL_KEYSTORE 和 FEEL_KEYSTORE_PASSWORD，密钥不要放进仓库。
  */
 async function signingKey() {
-  if (process.env.FEEL_KEYSTORE) {
-    return { keystore: process.env.FEEL_KEYSTORE, password: process.env.FEEL_KEYSTORE_PASSWORD ?? '' };
-  }
+  const chosen = process.env['FEEL_KEYSTORE'];
+  if (chosen) return { keystore: chosen, password: process.env['FEEL_KEYSTORE_PASSWORD'] ?? '' };
   // 安卓工具约定的公开口令，并非秘密。
   const password = 'android';
   const keystore = join(homedir(), '.android/debug.keystore');

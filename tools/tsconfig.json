@@ -1,0 +1,9 @@
+{
+  // 在 Node.js 里直接运行的 JavaScript，类型写在注释里。
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "checkJs": true,
+    "types": ["node"]
+  },
+  "include": ["."]
+}

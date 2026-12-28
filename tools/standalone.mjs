@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { buildPages, output, root } from './common.mjs';
 
 buildPages();
-const read = (name, encoding) => readFile(join(root, 'dist', name), encoding);
+/** @param {string} name */
+const text = (name) => readFile(join(root, 'dist', name), 'utf8');
 const [page, script, style, icon] = await Promise.all([
-  read('index.html', 'utf8'), read('app.js', 'utf8'), read('app.css', 'utf8'), read('icon.png', 'base64'),
+  text('index.html'), text('app.js'), text('app.css'), readFile(join(root, 'dist/icon.png'), 'base64'),
 ]);
 
 // 脚本内容里不能出现结束标签，否则浏览器会提前结束脚本。
@@ -27,10 +28,14 @@ const file = join(output, 'Feel.html');
 await writeFile(file, result);
 console.log(`完成：${file}`);
 
-function replaceOnce(text, pairs) {
+/**
+ * @param {string} html
+ * @param {readonly (readonly [from: string, to: string])[]} pairs
+ */
+function replaceOnce(html, pairs) {
   return pairs.reduce((current, [from, to]) => {
     if (!current.includes(from)) throw new Error(`web/index.html 里找不到 ${from}`);
     // 用函数传入替换内容，避免其中的 $ 被当作特殊符号。
     return current.replace(from, () => to);
-  }, text);
+  }, html);
 }

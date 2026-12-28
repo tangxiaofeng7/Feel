@@ -35,7 +35,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 
 export function CategoryIcon({ symbol, color, size = 20 }: { symbol: string; color?: string; size?: number }) {
   const Shape = CATEGORY_ICONS[symbol] ?? Tag;
-  return <Shape size={size} color={color ? safeColor(color) : undefined} aria-hidden="true" />;
+  return <Shape size={size} color={color ? safeColor(color) : 'currentColor'} aria-hidden="true" />;
 }
 
 /** 备份里的颜色只接受 6 位十六进制，其他内容显示为灰色。 */

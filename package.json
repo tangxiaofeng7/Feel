@@ -11,7 +11,7 @@
     "dev": "node tools/build.mjs --serve",
     "build": "node tools/build.mjs",
     "standalone": "node tools/standalone.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p src && tsc -p tools && tsc -p test",
     "test": "node --test \"test/**/*.test.ts\"",
     "android": "node tools/android.mjs",
     "ios": "node tools/ios.mjs",

@@ -4,9 +4,10 @@
  */
 import { globSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { androidSDK, buildNumber, buildPages, firstExisting, isWindows, output, root, run, version, zipEntries } from './common.mjs';
+import {
+  androidSDK, buildNumber, buildPages, findLd64, firstExisting, isWindows, newestMatch, output, root, run, version, zipEntries,
+} from './common.mjs';
 import { makeZip } from './zip.mjs';
 
 const MIN_IOS = '15.5';
@@ -59,30 +60,17 @@ await writeFile(ipa, makeZip([
 console.log(`完成：${ipa}`);
 
 function findTools() {
-  const exe = isWindows ? '.exe' : '';
-  const clang = process.env.CLANG
+  const clang = process.env['CLANG']
     ?? (isWindows ? newestMatch(`${androidSDK()}/ndk/*/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe`) : 'clang');
-  const linker = process.env.LD64 ?? newestMatch(
-    `${process.env.RUSTUP_HOME ?? join(homedir(), '.rustup')}/toolchains/*/lib/rustlib/*/bin/gcc-ld/ld64.lld${exe}`,
-    '/usr/lib/llvm-*/bin/ld64.lld',
-  );
+  const linker = process.env['LD64'] ?? findLd64();
   if (!clang) throw new Error('找不到 clang。请在 Android Studio 的 SDK Manager 中安装 NDK，或设置环境变量 CLANG。');
-  if (!linker) throw new Error('找不到 ld64.lld。请安装 Rust（rustup），或设置环境变量 LD64。');
+  if (!linker) throw new Error('找不到 ld64.lld。请安装 Rust，或设置环境变量 LD64。');
   return { clang, linker };
 }
 
 function findSDK() {
-  const sdk = firstExisting([
-    process.env.IPHONEOS_SDK,
-    join(root, '.sdk/iPhoneOS16.5.sdk'),
-    join(tmpdir(), 'oneclip-ios-tools/iPhoneOS16.5.sdk'),
-  ]);
+  const sdk = firstExisting([process.env['IPHONEOS_SDK'], join(root, '.sdk/iPhoneOS16.5.sdk')]);
   const sdkVersion = sdk && /^iPhoneOS(\d+\.\d+)\.sdk$/.exec(basename(sdk))?.[1];
   if (!sdkVersion) throw new Error('找不到 iPhoneOS SDK。请按 README 下载，解压为 .sdk/iPhoneOS16.5.sdk。');
   return { sdk, sdkVersion };
-}
-
-function newestMatch(...patterns) {
-  return patterns.flatMap((pattern) => globSync(pattern.replaceAll('\\', '/')))
-    .sort((left, right) => left.localeCompare(right, 'en', { numeric: true })).at(-1) ?? null;
 }
