@@ -93,9 +93,11 @@ export function EditorPage({ source, isWish = false }: { source?: Asset; isWish?
       }
     >
       {showsIssues && issues.length > 0 && (
-        <ul class="issues" role="alert">
-          {issues.map((issue) => <li key={issue}><Icon name="alert" size={16} />{issueText(issue)}</li>)}
-        </ul>
+        <div role="alert">
+          <ul class="issues">
+            {issues.map((issue) => <li key={issue}><Icon name="alert" size={16} />{issueText(issue)}</li>)}
+          </ul>
+        </div>
       )}
       <ImageEditor
         asset={{ ...base, categoryID: draft.categoryID }} image={newImage === undefined ? savedImage : newImage}

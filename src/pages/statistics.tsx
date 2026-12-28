@@ -98,8 +98,10 @@ function ShareCard({ shares }: { shares: readonly CategoryShare[] }) {
             <li key={share.categoryID ?? ''}>
               <CategoryIcon symbol={category?.symbol ?? 'tag'} color={color} />
               <span class="share-name">{categoryTitle(category)}</span>
-              <span class="value">{app.money.amount(share.value)}</span>
-              <span class="share-percent muted">{percent < 1 ? '<1' : Math.round(percent)}%</span>
+              <span class="share-amount">
+                <span class="value">{app.money.amount(share.value)}</span>
+                <span class="share-percent muted">{percent < 1 ? '<1' : Math.round(percent)}%</span>
+              </span>
               <span class="share-track" aria-hidden="true">
                 <span style={{ width: `${percent}%`, background: safeColor(color) }} />
               </span>

@@ -1,5 +1,7 @@
 import type { Messages } from './index.ts';
 
+const plural = (count: number | string, unit: string) => `${count} ${unit}${String(count) === '1' ? '' : 's'}`;
+
 export const en: Messages = {
   app: {
     appName: 'Feel',
@@ -73,10 +75,10 @@ export const en: Messages = {
     heldDays: 'Days Owned',
     netCost: 'Net Cost',
     profitNote: 'You sold this for more than you put in.',
-    days: (a: number) => `${a} days`,
-    uses: (a: number) => `${a} uses`,
-    remainingDays: (a: number) => `${a} days to go`,
-    remainingUses: (a: number) => `${a} uses to go`,
+    days: (a: number) => plural(a, 'day'),
+    uses: (a: number) => plural(a, 'use'),
+    remainingDays: (a: number) => `${plural(a, 'day')} to go`,
+    remainingUses: (a: number) => `${plural(a, 'use')} to go`,
     remainingDistance: (a: number) => `${a} km to go`,
   },
   home: {
@@ -97,7 +99,7 @@ export const en: Messages = {
     noMatchTitle: 'No Matching Items',
     noMatchMessage: 'Try another keyword or change the filters.',
     sectionItems: 'Items',
-    resultCount: (a: number) => `${a} items`,
+    resultCount: (a: number) => plural(a, 'item'),
   },
   sort: {
     title: 'Sort',
@@ -178,7 +180,7 @@ export const en: Messages = {
     duplicate: 'Duplicate',
     copyName: (a: string) => `${a} Copy`,
     deleteTitle: (a: string) => `Delete “${a}”?`,
-    deleteMessage: (a: number) => `It moves to the trash, where you can restore it for ${a} days.`,
+    deleteMessage: (a: number) => `It moves to the trash, where you can restore it for ${plural(a, 'day')}.`,
     moveToTrash: 'Move to Trash',
     inTrash: 'This item is in the trash',
     missing: 'This item no longer exists',
@@ -235,7 +237,7 @@ export const en: Messages = {
     emptyMessage: 'Do the math before you buy.',
     total: 'Wishlist Total',
     estimate: 'Estimate',
-    projectedDaily: (a: string) => `Cost per day over ${a} years`,
+    projectedDaily: (a: string) => `Cost per day over ${plural(a, 'year')}`,
     daysToTarget: (a: string) => `Time to reach ${a}/day`,
     meetsTarget: 'You’d reach your target within the expected years',
     missesTarget: 'You wouldn’t reach your target within the expected years',
@@ -266,7 +268,7 @@ export const en: Messages = {
     rankingEmpty: 'No items counted by day',
     hints: 'Worth a Look',
     hintsEmpty: 'No idle items or high costs per use.',
-    idle: (a: number) => `No recorded use for ${a} days`,
+    idle: (a: number) => `No recorded use for ${plural(a, 'day')}`,
     highCost: (a: string) => `High cost per use: ${a}`,
   },
   settings: {
@@ -374,7 +376,7 @@ export const en: Messages = {
     empty: 'Trash Is Empty',
     emptyAction: 'Empty',
     emptyTitle: 'Permanently delete everything in the trash?',
-    hint: (a: number) => `Items are permanently deleted after ${a} days.`,
+    hint: (a: number) => `Items are permanently deleted after ${plural(a, 'day')}.`,
     deleteTitle: (a: string) => `Permanently delete “${a}”?`,
     deleteForever: 'Delete Forever',
   },
