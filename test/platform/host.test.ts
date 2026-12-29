@@ -5,6 +5,7 @@ type Host = typeof import('../../src/platform/host.ts');
 interface Sent {
   readonly id: number;
   readonly op: string;
+  readonly text?: string;
 }
 let loaded = 0;
 
@@ -100,6 +101,44 @@ test('导出的内容分段发送，存好一段才取下一段，最后返回�
   assert.deepEqual(sent.slice(2), [{ id: 3, op: 'export', name: 'Feel.csv', mime: 'text/csv' }]);
   reply(3, true, false);
   assert.equal(await exporting, false);
+});
+
+const BROKEN = '前半\ud83d，完整📷，后半\udcf7，颠倒\udcf7\ud83d';
+const REPAIRED = '前半\ufffd，完整📷，后半\ufffd，颠倒\ufffd\ufffd';
+
+test('导出的文字里有半个表情符号时换成替代符号，完整的不变', async () => {
+  // 备份和粘贴的文字里可能有。苹果的 JSON 解析器遇到它会拒绝整条消息，外壳就不知道该回复哪个操作，导出会一直等下去。
+  const { host, sent } = await android();
+  void host.exportFile('Feel.csv', 'text/csv', [BROKEN]);
+  await settled();
+  assert.equal(sent[0]?.text, REPAIRED);
+});
+
+/**
+ * iOS 15 的正则引擎没有匹配上时，总是只前进半个表情，会把完整表情的后一半当成单独的半个。标准要求跳过整个表情。
+ * WebKit 把对应的标准测试 u-lastindex-adv.js 记为已知不通过：
+ * https://github.com/WebKit/WebKit/blob/safari-613-branch/JSTests/test262/expectations.yaml
+ */
+function replaceLikeSafari15(this: RegExp, text: string, replacement: string | ((found: string) => string)): string {
+  const here = new RegExp(`^(?:${this.source})`, this.flags.replace('g', ''));
+  let result = '';
+  for (let index = 0; index < text.length;) {
+    const found = here.exec(text.slice(index))?.[0];
+    if (found === undefined) result += text[index]!;
+    else result += typeof replacement === 'string' ? replacement : replacement(found);
+    index += found?.length || 1;
+  }
+  return result;
+}
+
+test('在 iOS 15 上，也不会把完整的表情符号当成残缺的', async (t) => {
+  const { host, sent } = await android();
+  const { [Symbol.replace]: standard } = RegExp.prototype;
+  t.after(() => void (RegExp.prototype[Symbol.replace] = standard));
+  RegExp.prototype[Symbol.replace] = replaceLikeSafari15;
+  void host.exportFile('Feel.csv', 'text/csv', [BROKEN]);
+  await settled();
+  assert.equal(sent[0]?.text, REPAIRED);
 });
 
 test('有一段没有存好就停止，不会让用户保存不完整的文件', async () => {

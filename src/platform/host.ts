@@ -97,6 +97,11 @@ export function openFileStore(): FileStore {
 
 /** 最近一次导出的编号。 */
 let lastExport = 0;
+/**
+ * 完整的表情符号，或者单独的半个。半个不是有效的文字：苹果的 JSON 解析器遇到它会拒绝整条消息，外壳就不知道该回复哪个操作。
+ * 不用 /\p{Surrogate}/gu 只找半个的：苹果的正则引擎会出错，iOS 15 把完整表情的后一半也算进去，较新的版本又会漏掉一些。
+ */
+const WHOLE_OR_HALF = /[\ud800-\udbff][\udc00-\udfff]|[\ud800-\udfff]/g;
 
 /**
  * 手机上打开分享或保存界面，浏览器里直接下载。返回 false 表示用户取消，或者又开始了另一次导出。
@@ -109,9 +114,10 @@ export async function exportFile(
   const id = lastExport;
   const received: string[] = [];
   let isFirst = true;
-  for await (const text of parts) {
+  for await (const part of parts) {
     // 用户离开页面再回来，可能又导出一次。两次的内容不能混在一起，以后一次为准。
     if (id !== lastExport) return false;
+    const text = part.replace(WHOLE_OR_HALF, (found) => (found.length === 2 ? found : '\ufffd'));
     if (isInsideApp) await send({ op: 'prepare', text, isFirst });
     else received.push(text);
     isFirst = false;
