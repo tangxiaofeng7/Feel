@@ -45,7 +45,12 @@ declare global {
 
 const target: PostTarget | undefined = window.webkit?.messageHandlers?.feelHost ?? window.feelHost;
 const pending = new Map<number, { resolve: (value: never) => void; reject: (error: Error) => void }>();
-let lastID = 0;
+/**
+ * 最近一次操作的编号，从随机数开始。手机内存不足时会结束网页再重新打开，之后还可能收到上一个页面的回复，
+ * 例如用户这时才关闭分享面板。如果每次都从 1 开始，它会被当成新页面某个操作的结果。
+ * 安卓外壳用 32 位整数保存编号，所以从十亿以内开始，留出继续增加的余地。
+ */
+let lastID = Math.floor(Math.random() * 1_000_000_000);
 
 window.feelReply = (id, ok, result) => {
   const request = pending.get(id);

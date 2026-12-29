@@ -8,14 +8,24 @@ interface Sent {
 }
 let loaded = 0;
 
-/** 每个测试重新加载模块。外壳收到的消息保存在 sent 里，由测试决定何时、怎样回复。 */
+/**
+ * 每个测试重新加载模块，相当于重新打开网页。外壳收到的消息保存在 sent 里，由测试决定何时、怎样回复。
+ * 真实的编号从随机数开始，sent 和 reply 里改为从 1 算起。
+ */
 async function open(install: (postMessage: (text: string) => void) => object) {
   const sent: Sent[] = [];
-  const window = install((text) => void sent.push(JSON.parse(text) as Sent)) as Window;
+  let first = 0;
+  const window = install((text) => {
+    const message = JSON.parse(text) as Sent;
+    assert.ok(Number.isInteger(message.id) && message.id > 0 && message.id < 2 ** 31, `安卓外壳放不下这个编号：${message.id}`);
+    if (sent.length === 0) first = message.id;
+    sent.push({ ...message, id: message.id - first + 1 });
+  }) as Window;
   Object.assign(globalThis, { window });
   loaded += 1;
   const host = await import(`../../src/platform/host.ts?${loaded}`) as Host;
-  return { host, sent, reply: window.feelReply! };
+  const realID = (id: number) => first + id - 1;
+  return { host, sent, realID, reply: (id: number, ok: boolean, result: unknown) => window.feelReply!(realID(id), ok, result) };
 }
 const android = () => open((postMessage) => ({ feelHost: { postMessage } }));
 /** 等网页处理完收到的回复。 */
@@ -48,6 +58,18 @@ test('忽略重复和未知的回复', async () => {
   reply(1, true, '第一次');
   reply(1, false, '重复');
   assert.equal(await reading, '第一次');
+});
+
+test('系统结束并重新打开网页后，上一个页面的回复不会被当成新页面的结果', async () => {
+  const before = await android();
+  void before.host.exportFile('Feel.csv', 'text/csv', []);
+  await settled();
+  const after = await android();
+  const reading = after.host.openFileStore().read('a.json');
+  // 用户这时才关闭上一个页面打开的分享面板。苹果和鸿蒙的外壳会把回复发给现在的页面。
+  window.feelReply!(before.realID(1), true, true);
+  after.reply(1, true, '内容');
+  assert.equal(await reading, '内容');
 });
 
 test('苹果外壳使用 webkit.messageHandlers', async () => {
