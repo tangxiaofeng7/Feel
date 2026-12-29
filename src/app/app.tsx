@@ -22,6 +22,8 @@ export function App({ library, initialNotice }: { library: Library; initialNotic
   const route = useRoute();
   const tab = TABS.find((name) => name === route.page);
   useAppearance(app.state.settings);
+  // 这时新页面的内容已经放好，够长了。
+  useLayoutEffect(() => window.scrollTo(0, route.top), [route]);
   return (
     <AppProvider value={app}>
       <CurrentPage key={`${route.page}/${route.param}`} route={route} />

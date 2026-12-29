@@ -6,7 +6,9 @@ type Router = typeof import('../../src/app/router.ts');
 let loaded = 0;
 
 /** 每个测试使用新的浏览器和新的路由，互不影响。 */
-async function open(hash = '', visited = 0): Promise<{ browser: FakeBrowser; router: Router; page: () => string }> {
+async function open(hash = '', visited = 0): Promise<{
+  browser: FakeBrowser; router: Router; page: () => string; top: () => number;
+}> {
   const browser = new FakeBrowser(hash, visited);
   Object.assign(globalThis, { window: browser, location: browser.location, history: browser.history });
   loaded += 1;
@@ -16,7 +18,7 @@ async function open(hash = '', visited = 0): Promise<{ browser: FakeBrowser; rou
     const { page: name, param } = results.at(-1)!;
     return param === null ? name : `${name}/${param}`;
   };
-  return { browser, router, page };
+  return { browser, router, page, top: () => results.at(-1)!.top };
 }
 /** 等待异步的 hashchange 和随后的渲染。 */
 const settled = async () => {
@@ -109,6 +111,53 @@ test('切换标签页不增加返回记录，之后仍能正确返回', async ()
   results.at(-1)!.goBack();
   await settled();
   assert.equal(page(), 'home', '前面是别的网页，因此前往首页');
+});
+
+test('返回和前进时回到离开前的位置，新打开的页面和切换标签页从顶部开始', async () => {
+  const { browser, router, page, top } = await open('#/home');
+  const { results } = runHook(router.useNavigation);
+  const navigation = () => results.at(-1)!;
+  // 依次是：滚动到哪里，怎样离开，到了哪一页，从哪里开始显示。
+  for (const [scrollY, go, ...expected] of [
+    [900, () => navigation().navigate('asset', 'A'), 'asset/A', 0],
+    [50, () => navigation().navigate('edit', 'A'), 'edit/A', 0],
+    [20, () => browser.history.back(), 'asset/A', 50],
+    [50, () => browser.history.forward(), 'edit/A', 20],
+    [20, () => browser.history.back(), 'asset/A', 50],
+    [50, () => browser.history.back(), 'home', 900],
+    [900, () => navigation().navigate('asset', 'B'), 'asset/B', 0],
+    [70, () => browser.history.back(), 'home', 900],
+    [900, () => navigation().replaceRoute('settings'), 'settings', 0],
+  ] as const) {
+    browser.scrollY = scrollY;
+    go();
+    await settled();
+    assert.deepEqual([page(), top()], expected);
+  }
+});
+
+test('离开时可以让上一页从顶部开始', async () => {
+  const { browser, router, page, top } = await open('#/home');
+  const { results } = runHook(router.useNavigation);
+  browser.scrollY = 900;
+  results.at(-1)!.navigate('new');
+  await settled();
+  results.at(-1)!.leave('home', { startsAtTop: true });
+  await settled();
+  assert.deepEqual([page(), top()], ['home', 0]);
+});
+
+test('每个页面都不让浏览器自己恢复滚动位置', async () => {
+  const { browser, router } = await open('#/home');
+  const { results } = runHook(router.useNavigation);
+  const modes = [browser.history.scrollRestoration];
+  results.at(-1)!.navigate('asset', 'ID');
+  await settled();
+  modes.push(browser.history.scrollRestoration);
+  results.at(-1)!.replaceRoute('settings');
+  await settled();
+  modes.push(browser.history.scrollRestoration);
+  assert.deepEqual(modes, ['manual', 'manual', 'manual']);
 });
 
 test('已经离开的页面不能再跳转', async () => {

@@ -66,7 +66,8 @@ export function EditorPage({ source, isWish = false }: { source?: Asset; isWish?
       ? library.update(source.id, (asset) => form.apply({ ...form.fromAsset(asset, today), ...final }, asset), newImage)
       : library.create(form.apply({ ...draft, ...final }, blank), newImage ?? null),
     );
-    if (isSaved) leave(isWishDraft ? 'wishlist' : 'home');
+    // 新增的通常排在最前面，从顶部开始才看得到。
+    if (isSaved) leave(isWishDraft ? 'wishlist' : 'home', { startsAtTop: !source });
     else setIsSaving(false);
   };
 

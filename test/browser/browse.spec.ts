@@ -1,5 +1,5 @@
-import { expect, test } from './support/app.ts';
-import { asset, day, dec, TYPICAL } from './support/data.ts';
+import { expect, test, type App } from './support/app.ts';
+import { asset, day, dec, photo, TYPICAL } from './support/data.ts';
 import { presetCategoryId } from '../../src/core/models.ts';
 
 const digital = presetCategoryId('digital');
@@ -168,5 +168,33 @@ test.describe('心愿清单', () => {
     await app.openAsset('相机');
     await expect(app.value('购入日期')).toHaveText('2026年12月28日');
     await expect(app.metric('日均成本')).toHaveText('¥7,305.00');
+  });
+});
+
+test.describe('物品很多时', () => {
+  const many = Array.from({ length: 60 }, (_, index) => asset(index + 1, `物品 ${index + 1}`, '100', '2026-01-01'));
+  test.use({ saved: { assets: many, images: Object.fromEntries(many.map(({ id }) => [id, photo])) } });
+
+  /** 滚动到最后一件物品，打开它再返回。 */
+  const visitLast = async (app: App) => {
+    const last = app.tiles.last();
+    await last.scrollIntoViewIfNeeded();
+    await last.getByRole('link').click();
+    await expect(app.page.locator('.detail-image img')).toBeVisible();
+    await app.button('返回').click();
+    await expect(last).toBeInViewport();
+    return last;
+  };
+
+  test('从详情返回后，仍在原来的位置', async ({ app }) => {
+    await visitLast(app);
+  });
+
+  test('从列表中间新增物品，保存后看得到它', async ({ app }) => {
+    await app.tiles.last().scrollIntoViewIfNeeded();
+    await app.page.getByRole('link', { name: '添加物品' }).click();
+    await app.fill({ 名称: '新相机', 购入价格: '1' });
+    await app.save();
+    await expect(app.tiles.filter({ hasText: '新相机' })).toBeInViewport();
   });
 });

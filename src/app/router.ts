@@ -5,9 +5,14 @@ import { useStore, type Store } from './store.ts';
 export const TABS = ['home', 'wishlist', 'statistics', 'settings'] as const;
 export type Tab = (typeof TABS)[number];
 
-export interface Route {
+interface Address {
   readonly page: string;
   readonly param: string | null;
+}
+
+export interface Route extends Address {
+  /** 刚显示时的滚动位置。 */
+  readonly top: number;
 }
 
 /** 返回 false 表示暂时不能离开当前页面。 */
@@ -22,8 +27,10 @@ interface Entry {
 let guard: LeaveGuard | null = null;
 /** 已确认离开，下一次导航不再询问。 */
 let hasConfirmedLeave = false;
-let current = parse(location.hash);
+let current: Route = { ...parse(location.hash), top: 0 };
 let depth = (history.state as Entry | null)?.depth ?? 0;
+/** 各层页面离开时的滚动位置，下标是 depth。 */
+const tops: number[] = [];
 const listeners = new Set<() => void>();
 markEntry();
 
@@ -35,27 +42,34 @@ window.addEventListener('hashchange', () => {
     history.pushState({ depth } satisfies Entry, '', toHash(current));
     return;
   }
+  const previous = depth;
+  tops[previous] = window.scrollY;
   // 新打开的页面还没有标记；后退、前进和替换到达的页面已经有了。
-  depth = (history.state as Entry | null)?.depth ?? depth + 1;
+  const entry = history.state as Entry | null;
+  depth = entry?.depth ?? depth + 1;
   markEntry();
   if (isSamePage) return;
   guard = null;
   hasConfirmedLeave = false;
-  current = next;
-  window.scrollTo(0, 0);
+  // 后退和前进时回到离开前的位置，其他情况从顶部开始。
+  const isRevisit = entry !== null && depth !== previous;
+  current = { ...next, top: isRevisit ? tops[depth] ?? 0 : 0 };
   for (const listener of listeners) listener();
 });
 
 function markEntry(): void {
   history.replaceState({ depth } satisfies Entry, '');
+  // 滚动位置由 App 恢复。浏览器会在换成上一页的内容之前恢复，那时页面不够长，只能停在顶部附近。
+  // 每个页面都要设置：Safari 新打开的页面不会沿用上一页的。
+  history.scrollRestoration = 'manual';
 }
 
-function parse(hash: string): Route {
+function parse(hash: string): Address {
   const [page = '', param = null] = hash.replace(/^#\/?/, '').split('/');
   return { page: page || 'home', param };
 }
 
-function toHash({ page, param }: Route): string {
+function toHash({ page, param }: Address): string {
   return param === null ? `#/${page}` : `#/${page}/${param}`;
 }
 
@@ -79,9 +93,10 @@ function goBack(fallback = 'home'): void {
   else replaceRoute(fallback);
 }
 
-/** 不经过拦截直接返回上一页。 */
-function leave(fallback?: string): void {
+/** 不经过拦截直接返回上一页。startsAtTop 表示上一页从顶部开始，不回到离开前的位置。 */
+function leave(fallback?: string, { startsAtTop = false } = {}): void {
   hasConfirmedLeave = true;
+  if (startsAtTop) tops.length = 0;
   goBack(fallback);
 }
 

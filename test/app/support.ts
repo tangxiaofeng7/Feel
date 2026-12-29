@@ -18,55 +18,76 @@ export function runHook<T>(hook: () => T): { readonly results: readonly T[]; rea
 /** 等待 Preact 完成已经安排的渲染，它使用微任务。 */
 export const rendered = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** 只实现 src/app/router.ts 用到的部分：网址的 # 部分、历史记录和 hashchange 事件。 */
+interface HistoryEntry {
+  readonly hash: string;
+  readonly state: unknown;
+  readonly scrollRestoration: ScrollRestoration;
+}
+
+/** 与 Safari 一致：新打开的页面不沿用上一页的 scrollRestoration。Chrome 会沿用。 */
+const newEntry = (hash: string): HistoryEntry => ({ hash, state: null, scrollRestoration: 'auto' });
+
+/** 只实现 src/app/router.ts 用到的部分：网址的 # 部分、历史记录、hashchange 事件和当前的滚动位置。 */
 export class FakeBrowser extends EventTarget {
-  private entries: { readonly hash: string; readonly state: unknown }[];
+  scrollY = 0;
+  private entries: HistoryEntry[];
   private index: number;
 
   /** visited：打开 App 之前，这个标签页访问过多少个别的网页。 */
   constructor(hash = '', visited = 0) {
     super();
-    this.entries = [...Array.from({ length: visited }, () => ({ hash: '别的网页', state: null })), { hash, state: null }];
+    this.entries = [...Array.from({ length: visited }, () => '别的网页'), hash].map(newEntry);
     this.index = visited;
   }
 
   readonly location = Object.defineProperties({} as { hash: string; replace: (hash: string) => void }, {
-    hash: { get: () => this.entries[this.index]!.hash, set: (hash: string) => this.push(hash) },
+    hash: { get: () => this.entry.hash, set: (hash: string) => this.push(hash) },
     replace: { value: (hash: string) => this.replace(hash) },
   });
 
-  // 与浏览器一致：pushState 和 replaceState 不触发 hashchange，后退要等一会儿才生效。
-  readonly history = Object.defineProperties({} as Pick<History, 'length' | 'state' | 'back' | 'pushState' | 'replaceState'>, {
+  // 与浏览器一致：pushState 和 replaceState 不触发 hashchange，后退和前进要等一会儿才生效。
+  readonly history = Object.defineProperties({} as Omit<History, 'go'>, {
     length: { get: () => this.entries.length },
-    state: { get: () => this.entries[this.index]!.state },
-    back: { value: () => setImmediate(() => this.index > 0 && this.moveTo(this.index - 1)) },
-    pushState: { value: (state: unknown, _title: string, hash: string) => this.append(hash, state) },
-    replaceState: { value: (state: unknown) => (this.entries[this.index] = { hash: this.location.hash, state }) },
+    state: { get: () => this.entry.state },
+    scrollRestoration: {
+      get: () => this.entry.scrollRestoration,
+      set: (scrollRestoration: ScrollRestoration) => (this.entry = { ...this.entry, scrollRestoration }),
+    },
+    back: { value: () => setImmediate(() => this.moveTo(this.index - 1)) },
+    forward: { value: () => setImmediate(() => this.moveTo(this.index + 1)) },
+    pushState: { value: (state: unknown, _title: string, hash: string) => this.append({ ...this.entry, hash, state }) },
+    replaceState: { value: (state: unknown) => (this.entry = { ...this.entry, state }) },
   });
 
-  scrollTo(): void {
-    // 滚动位置不影响导航。
+  private get entry(): HistoryEntry {
+    return this.entries[this.index]!;
+  }
+
+  private set entry(entry: HistoryEntry) {
+    this.entries[this.index] = entry;
   }
 
   private push(hash: string): void {
-    if (hash === this.location.hash) return;
-    this.append(hash, null);
+    if (hash === this.entry.hash) return;
+    this.append(newEntry(hash));
     this.announce();
   }
 
   private replace(hash: string): void {
-    const isChanged = hash !== this.location.hash;
-    this.entries[this.index] = { hash, state: null };
+    const isChanged = hash !== this.entry.hash;
+    this.entry = newEntry(hash);
     if (isChanged) this.announce();
   }
 
-  private append(hash: string, state: unknown): void {
-    this.entries = [...this.entries.slice(0, this.index + 1), { hash, state }];
+  private append(entry: HistoryEntry): void {
+    this.entries = [...this.entries.slice(0, this.index + 1), entry];
     this.index += 1;
   }
 
   private moveTo(index: number): void {
-    const isChanged = this.entries[index]!.hash !== this.location.hash;
+    const next = this.entries[index];
+    if (!next) return;
+    const isChanged = next.hash !== this.entry.hash;
     this.index = index;
     if (isChanged) this.announce();
   }
