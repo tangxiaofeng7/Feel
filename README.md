@@ -23,6 +23,7 @@ Feel 是一款个人物品资产与日均成本管理 App，支持安卓、iPhon
 | 电脑 | [Feel.html](https://github.com/tangxiaofeng7/Feel/releases/latest/download/Feel.html) | 双击，用 Chrome 或 Edge 打开。数据保存在浏览器里，要固定用同一个浏览器，清除浏览数据时会一起删除 |
 | HarmonyOS 5.0 以上 | 暂不提供 | 需要用自己的华为账号签名，见[编译说明](https://github.com/tangxiaofeng7/Feel#鸿蒙) |
 
+- **安卓首次安装**：手机会提醒应用来源未知，选择继续。如果 Google Play 保护机制建议扫描，点“扫描应用”，或展开“更多详情”，选“不扫描，直接安装”。
 - **iPhone 和 iPad**：iOS 15.5 到 16.6.1 以及 17.0 可以用 [TrollStore](https://github.com/opa334/TrollStore) 安装，长期有效。其他版本用 [Sideloadly](https://sideloadly.io/) 或 [AltStore](https://altstore.io/)，使用免费的 Apple 账号时，每 7 天要重新签名一次。过期后 App 打不开，但数据还在：用原来的工具和账号重新签名就能继续使用，不要卸载。
 - **安卓升级**：直接安装新版，数据会保留。如果装的是自己编译的版本，签名不同，不能直接覆盖：先在“设置 > 备份与恢复”里导出完整备份，确认文件已经存好，再卸载旧版、安装新版，然后从备份恢复。备份超过 200 MB 时，内存小的手机可能恢复不了，请改为在原来的电脑上编译新版，直接覆盖安装。
 - 安卓打开后一片空白，通常是系统自带的浏览器内核太旧：请更新系统，或在应用商店更新 Android System WebView，安卓 8 和 9 则更新 Chrome。
