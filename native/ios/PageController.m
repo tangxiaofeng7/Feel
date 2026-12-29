@@ -158,7 +158,18 @@
             if (problem) [self reply:identifier isSuccess:NO result:problem.localizedDescription];
             else [self reply:identifier isSuccess:YES result:@(isCompleted)];
         };
-        [self presentViewController:share animated:YES completion:nil];
+        [self presentWhenPossible:share];
+    });
+}
+
+/// 已经打开了别的界面（例如正在选照片）时，系统会忽略新的界面，也不会报告，导出就一直没有结果。所以等它关闭后再打开。
+- (void)presentWhenPossible:(UIViewController *)controller {
+    if (!self.presentedViewController) {
+        [self presentViewController:controller animated:YES completion:nil];
+        return;
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        [self presentWhenPossible:controller];
     });
 }
 

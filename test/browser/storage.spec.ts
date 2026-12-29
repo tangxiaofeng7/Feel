@@ -89,16 +89,18 @@ test.describe('导出带有很多图片的备份', () => {
     expect(imagesIn(text)).toBe(3);
   });
 
-  test('期间显示正在处理，不能重复点击；中途失败时说明原因，之后可以重试', async ({ app, shell }) => {
+  test('期间显示正在处理，不能重复点击，也不能选择要恢复的备份；中途失败时说明原因，之后可以重试', async ({ app, shell }) => {
     await app.goTo('backup');
     shell.pause();
     await app.button('导出完整备份（JSON）').click();
     await expect(app.content).toContainText('正在处理…');
     await expect(app.button('导出物品清单（CSV）')).toBeDisabled();
+    await expect(app.field('从备份恢复')).toBeDisabled();
     shell.failure = (request) => (request.op === 'prepare' && !request.isFirst ? 'No space left on device' : null);
     await shell.resume();
     await expect(app.sheet).toContainText('导出失败：No space left on device');
     await app.button('好').click();
+    await expect(app.field('从备份恢复')).toBeEnabled();
     expect(shell.exports).toHaveLength(0);
     shell.failure = () => null;
     expect(imagesIn(await exported(app, '导出完整备份（JSON）'))).toBe(3);

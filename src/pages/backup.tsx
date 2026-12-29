@@ -74,7 +74,10 @@ export function BackupPage() {
       <Card>
         <label class="row">
           <span class="row-text">{t.backup.importJSON}</span><Icon name="chevron" size={18} />
-          <input type="file" accept=".json,application/json" class="visually-hidden" onChange={open} />
+          {/* 手机上同时只能打开一个系统界面。如果这时在选择文件，分享或保存界面就打不开。 */}
+          <input
+            type="file" accept=".json,application/json" class="visually-hidden" disabled={exporting !== null} onChange={open}
+          />
         </label>
         <p class="muted small">{t.backup.importHint}</p>
       </Card>
