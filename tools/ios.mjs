@@ -54,7 +54,7 @@ await writeFile(ipa, makeZip([
   { name: `${app}Feel`, data: await readFile(program), isExecutable: true },
   { name: `${app}Info.plist`, data: Buffer.from(info) },
   { name: `${app}PkgInfo`, data: Buffer.from('APPL????') },
-  ...await zipEntries(join(source, 'icons'), app),
+  ...await zipEntries(join(source, 'resources'), app),
   ...await zipEntries(join(root, 'dist'), `${app}web/`),
 ]));
 console.log(`完成：${ipa}`);

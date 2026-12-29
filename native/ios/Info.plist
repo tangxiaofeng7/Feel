@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
-    <key>CFBundleLocalizations</key><array><string>zh_CN</string><string>en</string></array>
+    <!-- 没有翻译的语言显示英文。 -->
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string><string>zh-Hant</string></array>
     <key>CFBundleDisplayName</key><string>Feel</string>
     <key>CFBundleName</key><string>Feel</string>
     <key>CFBundleExecutable</key><string>Feel</string>
@@ -47,6 +48,7 @@
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
-    <key>NSCameraUsageDescription</key><string>用于拍摄物品照片。照片只保存在本机。</string>
+    <!-- 中文写在 resources 里的 zh-Hans.lproj 和 zh-Hant.lproj。 -->
+    <key>NSCameraUsageDescription</key><string>Used to take photos of your items. Photos stay on this device.</string>
 </dict>
 </plist>

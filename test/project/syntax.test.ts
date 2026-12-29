@@ -16,7 +16,7 @@ test('能认出各种 XML 错误', () => {
   for (const [text, message] of Object.entries(broken)) assert.match(xmlProblem(text) ?? '', message);
 });
 
-for (const name of filesWith('.xml', '.plist')) {
+for (const name of filesWith('.xml', '.plist', '.strings')) {
   test(`XML 格式正确：${name}`, () => assert.equal(xmlProblem(readText(name)), null));
 }
 
