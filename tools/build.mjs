@@ -4,8 +4,18 @@ import { cp, mkdir, readFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const { version } = JSON.parse(await readFile(`${root}/package.json`, 'utf8'));
+const { version, dependencies } = JSON.parse(await readFile(`${root}/package.json`, 'utf8'));
 const isServing = process.argv.includes('--serve');
+
+/**
+ * @param {string} name
+ * @param {string} folder
+ */
+const license = async (name, folder) => `${name}\n\n${(await readFile(`${folder}/LICENSE`, 'utf8')).trim()}`;
+// 协议要求分发的每一份副本都带有版权和协议全文。写在脚本里，各平台的安装包和网页版就都有。
+const licenses = await Promise.all([
+  license('Feel', root), ...Object.keys(dependencies).map((name) => license(name, `${root}/node_modules/${name}`)),
+]);
 
 /** @type {import('esbuild').BuildOptions} */
 const options = {
@@ -21,6 +31,7 @@ const options = {
   minify: !isServing,
   sourcemap: isServing,
   legalComments: 'none',
+  banner: { js: `/*\n${licenses.join('\n\n---\n\n')}\n*/` },
   define: { __APP_VERSION__: JSON.stringify(version) },
   logLevel: 'info',
 };

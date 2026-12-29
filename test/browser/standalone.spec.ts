@@ -95,6 +95,18 @@ test('另一个标签页换过图片后，旧标签页不会导出缺少图片�
   await expect(page.locator('dialog[open]')).toContainText('导出失败：数据已在另一个标签页中修改');
 });
 
+test('网页版和安装包都带有自己和第三方依赖的协议全文', async () => {
+  const text = (name: string) => readFile(new URL(`../../${name}`, import.meta.url), 'utf8');
+  const { dependencies } = JSON.parse(await text('package.json')) as { dependencies: Record<string, string> };
+  // 安装包里的网页就是 dist 里的文件。
+  for (const copy of ['build/Feel.html', 'dist/app.js']) {
+    const content = await text(copy);
+    for (const name of ['LICENSE', ...Object.keys(dependencies).map((dependency) => `node_modules/${dependency}/LICENSE`)]) {
+      expect(content.includes((await text(name)).trim()), `${copy} 里没有 ${name} 的内容`).toBe(true);
+    }
+  }
+});
+
 test('页面只允许执行自己的脚本，不能访问任何网络地址', async () => {
   const html = await readFile(fileURLToPath(FILE), 'utf8');
   const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1];
