@@ -16,8 +16,8 @@ import { makeZip, readZip } from './zip.mjs';
 
 const MIN_SDK = 26;
 const TARGET_SDK = 36;
-/** 不依赖安卓系统的类，编译时直接在电脑上测试，见 test/android。 */
-const TESTED = ['LibraryFiles', 'PickedFiles', 'ExportedFile'];
+/** 编译时直接在电脑上测试的类，见 test/android。它们几乎不依赖安卓系统，用到的系统类在那里有替身。 */
+const TESTED = ['LibraryFiles', 'PickedFiles', 'ExportedFile', 'PageSettings', 'FileInputs'];
 
 const isDebug = process.argv.includes('--debug');
 const source = join(root, 'native/android');
@@ -56,7 +56,7 @@ run(tool('aapt2'), [
   join(work, 'resources.zip'),
 ]);
 
-console.log('检查文件读写…');
+console.log('测试外壳…');
 const tests = join(work, 'test-classes');
 run(java('javac'), [
   '-encoding', 'UTF-8', '-d', tests,

@@ -12,10 +12,7 @@ test('iOS 15 不认识的容器查询单位只写在 @supports 里', () => {
 
 test('文字大小只通过 rem 跟随系统字号', () => {
   // 浏览器测试把 1rem 放大一倍来模拟大字号，所以各平台都必须走这条路，也不能有固定像素的字号。
+  // 安卓由外壳设置 1rem 的大小，见 PageSettingsTest。
   assert.deepEqual(css.match(/font(?:-size)?:[^;}]*\dpx/g), null);
   assert.match(css, /html \{ font: -apple-system-body; \}/);
-  // 安卓的 WebView 默认在样式算完之后再放大文字，防止文字超出屏幕的上限会失效。
-  const activity = readText('native/android/java/cn/txf7/feel/MainActivity.java');
-  assert.match(activity, /\.setTextZoom\(100\);/);
-  assert.match(activity, /\.setDefaultFontSize\([^;]*\.fontScale\)\);/);
 });
