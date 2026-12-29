@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+第一个可以在 [Releases](https://github.com/tangxiaofeng7/Feel/releases) 直接下载安装的版本。
+
 ### 修复
 
 数据安全：
@@ -79,6 +81,7 @@
 - 新增 lint、浏览器测试和工程检查，用 `npm run check` 和 `npm run test:browser` 运行
 - GitHub Actions 增加浏览器测试、Windows、安卓和鸿蒙编译
 - 出现过的故障和对应的检查记录在 `docs/REGRESSIONS.md`
+- 用 `npm run release` 编译要发布的安装包，并核对安卓签名
 
 ## [0.2.0]
 

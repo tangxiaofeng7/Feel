@@ -18,7 +18,8 @@
     "test:browser": "npm run standalone && playwright test -c test/browser",
     "android": "node tools/android.mjs",
     "ios": "node tools/ios.mjs",
-    "harmony": "node tools/harmony.mjs"
+    "harmony": "node tools/harmony.mjs",
+    "release": "node tools/release.mjs"
   },
   "dependencies": {
     "lucide-preact": "^1.96.0",

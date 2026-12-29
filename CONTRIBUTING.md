@@ -47,13 +47,20 @@ Pull Request 会在 GitHub Actions 中再运行一遍，并在 Windows 上重复
 - 浏览器测试使用电脑版的输入控件。手机浏览器内核特有的问题写在 `phone.spec.ts` 里。
 - 修复故障时，先写出能稳定失败的测试，再把故障补进 [docs/REGRESSIONS.md](docs/REGRESSIONS.md)。
 
-## 发版前必须在本机完成
+## 发布新版本
 
-下面几项无法在 GitHub Actions 中检查：
+安装包在本机编译，再上传到 [Releases](https://github.com/tangxiaofeng7/Feel/releases)。不用 GitHub Actions 发布：签名密钥不离开发布者的电脑，iPhoneOS SDK 也不能放进仓库、CI 缓存或构建产物。
 
-1. `npm run ios`：iPhoneOS SDK 不能放进仓库、CI 缓存或构建产物。
-2. 用 DevEco Studio 编译 `native/harmony`。CI 使用公开的 OpenHarmony SDK，能发现代码和配置错误，但不包含 HarmonyOS 独有的部分。
-3. 在安卓、iPhone 和鸿蒙真机上试用：安装和升级、拍照和相册、从网盘选择照片和备份、导出和恢复备份、返回手势、旋转屏幕、深色与浅色、大字号和读屏。
+1. 运行 `npm version 1.2.3 --no-git-tag-version` 和 `npm run harmony` 更新版本号，把更新日志里的“未发布”改成新版本号。
+2. 完成下面的检查，它们无法在 GitHub Actions 中进行：
+   - `npm run ios`。
+   - 用 DevEco Studio 编译 `native/harmony`。CI 使用公开的 OpenHarmony SDK，能发现代码和配置错误，但不包含 HarmonyOS 独有的部分。
+   - 在安卓、iPhone 和鸿蒙真机上试用：安装和升级、拍照和相册、从网盘选择照片和备份、导出和恢复备份、返回手势、旋转屏幕、深色与浅色、大字号和读屏。没有试过的平台，写在 README 的“下载安装”里。
+3. 提交并推送，等 GitHub Actions 全部通过。
+4. 运行 `npm ci`，再运行 `npm run release`，期间不要运行其他编译和测试。它编译三个文件，核对安卓签名，并用 README 的“下载安装”和更新日志生成发布说明，放在 `build/release`。
+5. 核对无误后，运行它最后给出的命令，用 [GitHub CLI](https://cli.github.com/) 发布。
+
+安卓只允许同一把密钥签名的新版覆盖旧版。发布密钥是发布者电脑上的 `~/.feel/release.keystore`，密码在旁边的 `release.password` 里。两个文件都要另外备份：丢失任何一个，以后的版本都无法直接升级，用户只能卸载重装，数据也会随之删除。
 
 ## 反馈问题
 

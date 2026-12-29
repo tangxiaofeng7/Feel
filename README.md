@@ -12,6 +12,23 @@ Feel 是一款个人物品资产与日均成本管理 App，支持安卓、iPhon
 
 ![首页、详情、趋势与外观设置](docs/images/screens.png)
 
+## 下载安装
+
+点文件名下载。全部版本见 [Releases](https://github.com/tangxiaofeng7/Feel/releases)。
+
+| 设备 | 文件 | 安装 |
+| --- | --- | --- |
+| 安卓 8.0 以上 | [Feel.apk](https://github.com/tangxiaofeng7/Feel/releases/latest/download/Feel.apk) | 在手机上打开下载的文件，按提示允许安装未知来源的应用 |
+| iPhone 和 iPad，iOS 15.5 以上 | [Feel-unsigned.ipa](https://github.com/tangxiaofeng7/Feel/releases/latest/download/Feel-unsigned.ipa) | 没有签名，不能直接打开，要用工具安装，见下文 |
+| 电脑 | [Feel.html](https://github.com/tangxiaofeng7/Feel/releases/latest/download/Feel.html) | 双击，用 Chrome 或 Edge 打开。数据保存在浏览器里，要固定用同一个浏览器，清除浏览数据时会一起删除 |
+| HarmonyOS 5.0 以上 | 暂不提供 | 需要用自己的华为账号签名，见[编译说明](https://github.com/tangxiaofeng7/Feel#鸿蒙) |
+
+- **iPhone 和 iPad**：iOS 15.5 到 16.6.1 以及 17.0 可以用 [TrollStore](https://github.com/opa334/TrollStore) 安装，长期有效。其他版本用 [Sideloadly](https://sideloadly.io/) 或 [AltStore](https://altstore.io/)，使用免费的 Apple 账号时，每 7 天要重新签名一次。过期后 App 打不开，但数据还在：用原来的工具和账号重新签名就能继续使用，不要卸载。
+- **安卓升级**：直接安装新版，数据会保留。如果装的是自己编译的版本，签名不同，不能直接覆盖：先在“设置 > 备份与恢复”里导出完整备份，确认文件已经存好，再卸载旧版、安装新版，然后从备份恢复。备份超过 200 MB 时，内存小的手机可能恢复不了，请改为在原来的电脑上编译新版，直接覆盖安装。
+- 安卓打开后一片空白，通常是系统自带的浏览器内核太旧：请更新系统，或在应用商店更新 Android System WebView，安卓 8 和 9 则更新 Chrome。
+- 卸载 App 会删除全部数据，请先导出备份。
+- 安卓版在模拟器上试过，iPhone 版还没有在真机上试过。遇到问题请[提交 Issue](https://github.com/tangxiaofeng7/Feel/issues)，写明机型和系统版本。
+
 ## 功能
 
 - **资产总览**：总资产、总日均成本、状态比例条；按分类和状态筛选，搜索名称、分类、标签和备注，六种排序，卡片与列表两种布局
@@ -40,7 +57,7 @@ npm run check          # 类型检查、lint 和单元测试，约半分钟
 npm run test:browser   # 用电脑上已有的 Chrome 或 Edge 测试界面，一两分钟
 ```
 
-只想试用，不想安装任何东西？`npm run standalone` 会生成单个文件 `build/Feel.html`，发给别人后双击即可在 Chrome 或 Edge 中打开。
+`npm run standalone` 会把整个 App 合成一个文件 `build/Feel.html`，双击即可在 Chrome 或 Edge 中打开。
 
 ## 编译安装包
 
@@ -56,7 +73,7 @@ npm run test:browser   # 用电脑上已有的 Chrome 或 Edge 测试界面，�
 
 安装到已连接的手机：`adb install -r build/Feel.apk`。
 
-> 安装包默认使用本机的安卓调试密钥签名。换一台电脑编译，签名就会不同，新包无法覆盖旧包：请先在 App 里导出备份，确认文件已经存好，再卸载重装。需要固定签名时，设置 `FEEL_KEYSTORE` 和 `FEEL_KEYSTORE_PASSWORD`。
+> 自己编译的安装包默认使用本机的安卓调试密钥签名，和 Releases 里的不同，和别的电脑上编译的也不同，互相不能覆盖：请先在 App 里导出备份，确认文件已经存好，再卸载重装。需要固定签名时，设置 `FEEL_KEYSTORE` 和 `FEEL_KEYSTORE_PASSWORD`。
 
 `npm run android -- --debug` 会生成可用 `chrome://inspect` 调试的版本。
 
@@ -84,7 +101,7 @@ Rust 用其他方式安装也可以，只要 `rustc` 能在命令行中运行。
 
 ### 改成你自己的 App
 
-替换以下位置的 `cn.txf7.feel`：`native/android`（清单、Java 包名）、`native/ios/Info.plist`、`native/harmony/AppScope/app.json5`。仓库地址在 `src/pages/settings.tsx` 顶部。
+替换以下位置的 `cn.txf7.feel`：`native/android`（清单、Java 包名）、`native/ios/Info.plist`、`native/harmony/AppScope/app.json5`。仓库地址在 `src/pages/settings.tsx` 顶部，发布用的签名证书在 `tools/android.mjs` 顶部。
 
 ## 计算公式
 
@@ -136,6 +153,7 @@ Rust 用其他方式安装也可以，只要 `rustc` 能在命令行中运行。
 - 界面依赖系统自带的浏览器内核。安卓需要 Android System WebView 105 以上，一般会自动更新。
 - 安卓 8 不能读取 HEIC 照片，选用时会提示换一张。
 - 手机内存不足时，安卓可能在拍照或选图期间关闭 Feel，编辑页里还没保存的内容会丢失。
+- 恢复备份时要把整个文件读进内存。在 2 GB 内存的安卓设备上，192 MB 的备份可以恢复；466 MB 的会中断并回到首页，已有数据不受影响，要换内存更大的设备恢复。
 - 趋势图根据日期回推。估值没有历史记录，过去的点沿用当前估值。
 - 切换币种只改变符号，不换算汇率。
 - 按里程模式只使用当前里程，暂无里程记录。

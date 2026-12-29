@@ -2,8 +2,10 @@
  * 编译安卓安装包 build/Feel.apk。直接调用 Android SDK 里的工具，不需要 Gradle。
  * 加 --debug 时可用 Chrome 的 chrome://inspect 调试网页。
  * 加 --lint 时检查有没有用到旧系统没有的接口和主题，需要 SDK 里的 Command-line Tools。
+ * 加 --release 时用发布密钥签名，见 CONTRIBUTING.md。
  * 需要：Android SDK（platforms、build-tools）和 JDK 11 以上。
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -18,8 +20,13 @@ const MIN_SDK = 26;
 const TARGET_SDK = 36;
 /** 编译时直接在电脑上测试的类，见 test/android。它们几乎不依赖安卓系统，用到的系统类在那里有替身。 */
 const TESTED = ['LibraryFiles', 'PickedFiles', 'ExportedFile', 'PageSettings', 'FileInputs'];
+/** 发布用的签名证书的 SHA-256。安卓只允许同一证书签名的新版覆盖旧版，换了证书，所有用户都要卸载重装。 */
+const RELEASE_CERTIFICATE = '9c9a2ec47cffe5b24028322f03f18d691a3497b582296a582b537822765977c2';
 
 const isDebug = process.argv.includes('--debug');
+const isRelease = process.argv.includes('--release');
+// 可调试的安装包能被电脑读出全部数据，不能带有发布签名。
+if (isDebug && isRelease) throw new Error('--debug 和 --release 不能同时使用。');
 const source = join(root, 'native/android');
 const work = join(output, 'android');
 const sdk = androidSDK();
@@ -103,12 +110,21 @@ run(tool('zipalign'), ['-f', '4', unsigned, aligned]);
 
 const { keystore, password } = await signingKey();
 const apk = join(output, isDebug ? 'Feel-debug.apk' : 'Feel.apk');
+const signer = join(buildTools, 'lib/apksigner.jar');
 run(java('java'), [
-  '-jar', join(buildTools, 'lib/apksigner.jar'), 'sign',
-  '--ks', keystore, '--ks-pass', `pass:${password}`, '--v4-signing-enabled', 'false',
+  // 密码用环境变量传递。写在命令里，电脑上的其他程序也能看到。
+  '-jar', signer, 'sign', '--ks', keystore, '--ks-pass', 'env:FEEL_KEYSTORE_PASSWORD', '--v4-signing-enabled', 'false',
   '--out', apk, aligned,
-]);
+], { env: { ...process.env, FEEL_KEYSTORE_PASSWORD: password } });
+if (isRelease) checkCertificate();
 console.log(`完成：${apk}`);
+
+/** 用错了密钥也能编译成功，要等发布后用户无法升级才会发现。 */
+function checkCertificate() {
+  const report = execFileSync(java('java'), ['-jar', signer, 'verify', '--print-certs', apk], { encoding: 'utf8' });
+  const certificate = /certificate SHA-256 digest: ([\da-f]{64})/.exec(report)?.[1];
+  if (certificate !== RELEASE_CERTIFICATE) throw new Error(`${keystore} 不是发布密钥，它的证书是 ${certificate}`);
+}
 
 /** 编译时用的是最新的 SDK，用到旧系统没有的东西也不会报错，到了旧手机上才会崩溃。 */
 async function checkOldSystems() {
@@ -140,11 +156,17 @@ async function checkOldSystems() {
 
 /**
  * 默认使用本机的安卓调试密钥，没有就创建。换了密钥，新安装包就无法覆盖旧版本。
- * 正式发布请设置 FEEL_KEYSTORE 和 FEEL_KEYSTORE_PASSWORD，密钥不要放进仓库。
+ * 需要固定签名时，设置 FEEL_KEYSTORE 和 FEEL_KEYSTORE_PASSWORD。密钥不要放进仓库。
  */
 async function signingKey() {
   const chosen = process.env['FEEL_KEYSTORE'];
   if (chosen) return { keystore: chosen, password: process.env['FEEL_KEYSTORE_PASSWORD'] ?? '' };
+  if (isRelease) {
+    const folder = join(homedir(), '.feel');
+    const keystore = join(folder, 'release.keystore');
+    if (!existsSync(keystore)) throw new Error(`找不到发布密钥 ${keystore}，见 CONTRIBUTING.md。`);
+    return { keystore, password: (await readFile(join(folder, 'release.password'), 'utf8')).trim() };
+  }
   // 安卓工具约定的公开口令，并非秘密。
   const password = 'android';
   const keystore = join(homedir(), '.android/debug.keystore');
