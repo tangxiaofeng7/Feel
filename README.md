@@ -66,7 +66,7 @@ npm run test:browser   # 用电脑上已有的 Chrome 或 Edge 测试界面，�
 
 1. 在 Android Studio 的 SDK Manager 中安装 NDK
 2. 安装 [Rust](https://rustup.rs/)
-3. 从 [theos/sdks](https://github.com/theos/sdks/releases/tag/master-146e41f) 下载 `iPhoneOS16.5.sdk.tar.xz`，解压到项目的 `.sdk/iPhoneOS16.5.sdk`。也可以用环境变量 `IPHONEOS_SDK` 指向已有的目录
+3. 从 [theos/sdks](https://github.com/theos/sdks/releases/tag/master-146e41f) 下载 `iPhoneOS16.5.sdk.tar.xz`，解压到项目的 `.sdk/iPhoneOS16.5.sdk`。也可以用环境变量 `IPHONEOS_SDK` 指向已有的目录。压缩包里有符号链接，在 Windows 上要先打开系统设置里的“开发者模式”，再用系统自带的 `tar -xf` 解压
 4. 运行 `npm run ios`
 
 Rust 用其他方式安装也可以，只要 `rustc` 能在命令行中运行。工具不在默认位置时，用环境变量 `CLANG` 和 `LD64` 指定。
