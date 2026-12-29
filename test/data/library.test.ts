@@ -159,6 +159,54 @@ test('更换图片后，旧文件在不再需要恢复时删除', async () => {
   assert.equal(await library.image(only().id), `${photo}AAAA`);
 });
 
+// 手机外壳读得比网页收得快时，还没送出的内容会占满系统给 App 的内存。
+test('同时要很多图片时读完一张再读下一张，读不出来的不影响后面', async () => {
+  for (const name of ['甲', '乙', '丙']) await library.create(makeAsset(name), `${photo}${name}`);
+  const { assets, images } = library.state;
+  const read = files.read.bind(files);
+  let reading = 0;
+  let most = 0;
+  files.read = async (name) => {
+    reading += 1;
+    most = Math.max(most, reading);
+    await new Promise((resolve) => { setImmediate(resolve); });
+    reading -= 1;
+    if (name === images.get(assets[1]!.id)) throw new Error('Input/output error');
+    return read(name);
+  };
+  const shown = assets.map(({ id }) => library.image(id).catch((error: Error) => error.message));
+  assert.deepEqual(await Promise.all(shown), [`${photo}甲`, 'Input/output error', `${photo}丙`]);
+  assert.equal(most, 1, '同时在读的图片');
+});
+
+test('轮到时已经不用显示的图片不再读取', async () => {
+  for (const name of ['甲', '乙', '丙']) await library.create(makeAsset(name), photo);
+  const { assets, images } = library.state;
+  const names: string[] = [];
+  const read = files.read.bind(files);
+  files.read = (name) => {
+    names.push(name);
+    return read(name);
+  };
+  await Promise.all(assets.map(({ id }, index) => library.image(id, () => index !== 1)));
+  assert.deepEqual(names, [images.get(assets[0]!.id), images.get(assets[2]!.id)]);
+});
+
+test('图片读得慢时不耽误保存', async () => {
+  await library.create(makeAsset('相机'), photo);
+  const read = files.read.bind(files);
+  files.read = async (name) => {
+    if (name.startsWith('image-')) await new Promise((resolve) => { setTimeout(resolve, 50); });
+    return read(name);
+  };
+  const finished: string[] = [];
+  await Promise.all([
+    library.image(only().id).then(() => finished.push('读完图片')),
+    library.setPinned(only().id, true).then(() => finished.push('保存')),
+  ]);
+  assert.deepEqual(finished, ['保存', '读完图片']);
+});
+
 test('删除分类后物品变为未分类，默认分类一并清除', async () => {
   const camera = presetCategoryId('camera');
   await library.create(richAsset());

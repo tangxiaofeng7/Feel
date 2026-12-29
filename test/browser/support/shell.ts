@@ -26,6 +26,8 @@ export class Shell {
   readonly files = new Map<string, string>();
   /** parts 是网页分几次发来的内容，text 是接起来的完整文件。 */
   readonly exports: { readonly name: string; readonly mime: string; readonly parts: readonly string[]; readonly text: string }[] = [];
+  /** 网页要读的文件名，按发来的顺序，包括还没有处理的。 */
+  readonly reads: string[] = [];
   isDark: boolean | null = null;
   /** 返回错误说明时，这次操作失败。 */
   failure: (request: HostOperation) => string | null = () => null;
@@ -50,6 +52,7 @@ export class Shell {
     });
     await page.exposeFunction('feelShellReceive', (message: string) => {
       const request = JSON.parse(message) as Request;
+      if (request.op === 'read') this.reads.push(request.name);
       this.queue = this.queue.then(() => this.gate).then(() => this.answer(request));
     });
     await page.addInitScript(() => {
@@ -88,8 +91,8 @@ export class Shell {
       ([id, isSuccess, value]) => window.feelReply?.(id, isSuccess, value),
       [request.id, problem === null, result] as const,
     ).catch((error: unknown) => {
-      // 网页已经刷新或关闭，没有谁在等这个回复。
-      if (!/context was destroyed|has been closed|Target closed/.test(String(error))) throw error;
+      // 网页已经刷新或关闭，或者测试已经结束，没有谁在等这个回复。
+      if (!/context was destroyed|has been closed|Target closed|Test ended/.test(String(error))) throw error;
     });
   }
 

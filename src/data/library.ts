@@ -27,6 +27,17 @@ export type SettingsChange =
 
 const IMAGE_FILE = /^image-.+\.txt$/;
 
+/** 按加入的顺序依次执行，前一个结束后才开始下一个。失败的不影响后面的。 */
+class Queue {
+  private last: Promise<unknown> = Promise.resolve();
+
+  add<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.last.then(work);
+    this.last = result.catch(() => undefined);
+    return result;
+  }
+}
+
 /**
  * 所有写操作的唯一入口。每个方法要么整体成功并落盘，要么抛错并保持原状。
  *
@@ -36,7 +47,9 @@ const IMAGE_FILE = /^image-.+\.txt$/;
 export class Library {
   private readonly files: FileStore;
   private current: LibraryState;
-  private queue: Promise<unknown> = Promise.resolve();
+  private readonly changes = new Queue();
+  /** 要显示的图片。与写操作分开排队，读得慢时不耽误保存。 */
+  private readonly imageReads = new Queue();
   private readonly listeners = new Set<() => void>();
   /** 最近一次保存留下的内容，它们引用的图片要保留。打开后还没有保存过时为 null，这时不知道上一份数据引用了哪些图片。 */
   private saved: readonly LibraryState[] | null = null;
@@ -57,10 +70,14 @@ export class Library {
     return () => this.listeners.delete(listener);
   }
 
-  /** 物品图片的 data URL；没有图片时返回 null。 */
-  async image(assetID: string): Promise<string | null> {
-    const name = this.current.images.get(assetID);
-    return name === undefined ? null : this.files.read(name);
+  /**
+   * 物品图片的 data URL；没有图片时返回 null。
+   *
+   * 读完一张再读下一张：如果同时要很多张，手机外壳读得比网页收得快时，
+   * 还没送出的内容会占满系统给 App 的内存。轮到时已经不用显示的跳过，返回 null。
+   */
+  image(assetID: string, isNeeded: () => boolean = () => true): Promise<string | null> {
+    return this.imageReads.add(async () => (isNeeded() ? this.readImage(assetID) : null));
   }
 
   // 物品
@@ -116,7 +133,7 @@ export class Library {
         targetUnitCost: source.targetUnitCost, expectedYears: source.expectedYears, isSample: source.isSample,
         sortWeight: firstWeight(state.assets),
       });
-      return this.withImage({ ...state, assets: [...state.assets, copy] }, copyID, await this.image(id));
+      return this.withImage({ ...state, assets: [...state.assets, copy] }, copyID, await this.readImage(id));
     });
     return copyID;
   }
@@ -265,7 +282,7 @@ export class Library {
    * 导出期间仍可保存其他改动，备份里始终是开始时的内容。
    */
   async *exportBackup(): AsyncGenerator<string> {
-    const state = await this.enqueue(async () => {
+    const state = await this.changes.add(async () => {
       const snapshot = { ...this.current };
       this.exporting.add(snapshot);
       return snapshot;
@@ -276,7 +293,7 @@ export class Library {
     } finally {
       this.exporting.delete(state);
       // 导出期间删除的图片，现在可以清理了。
-      await this.enqueue(() => this.removeUnusedImages());
+      await this.changes.add(() => this.removeUnusedImages());
     }
   }
 
@@ -323,16 +340,15 @@ export class Library {
     return this.commit((state) => replaceAsset(state, id, change));
   }
 
-  private enqueue<T>(work: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(work);
-    this.queue = result.catch(() => undefined);
-    return result;
+  private async readImage(assetID: string): Promise<string | null> {
+    const name = this.current.images.get(assetID);
+    return name === undefined ? null : this.files.read(name);
   }
 
   private commit(
     change: (state: LibraryState) => LibraryState | Promise<LibraryState>, { keepsPrevious = true } = {},
   ): Promise<void> {
-    return this.enqueue(async () => {
+    return this.changes.add(async () => {
       const previous = this.current;
       const next = dropDanglingReferences(await change(previous));
       await saveLibrary(this.files, keepsPrevious ? previous : next, next);

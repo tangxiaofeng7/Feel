@@ -1,5 +1,5 @@
 import { expect, test, type App } from './support/app.ts';
-import { idOf, ROUTES, TYPICAL } from './support/data.ts';
+import { idOf, photo, ROUTES, TYPICAL } from './support/data.ts';
 
 /**
  * 操作接连发生时的行为：上一步还没显示或保存完，下一步已经来了。
@@ -80,6 +80,24 @@ test.describe('图片还在处理时', () => {
   test('返回会先提醒', async ({ app }) => {
     await app.pressSystemBack();
     await expect(app.sheet).toContainText('放弃未保存的修改？');
+  });
+});
+
+test.describe('首页的图片还没有读完', () => {
+  test.use({ saved: { assets: TYPICAL, images: Object.fromEntries(TYPICAL.map(({ id }) => [id, photo])) } });
+
+  test('打开物品后马上读它的图片，不再读首页其余的', async ({ app, shell, page }) => {
+    await app.goTo('settings');
+    await shell.settled();
+    const before = shell.reads.length;
+    shell.pause();
+    await app.goTo('home');
+    await expect.poll(() => shell.reads.length).toBeGreaterThan(before);
+    await app.goTo(`asset/${idOf(4)}`);
+    await shell.resume();
+    await expect(page.locator('.detail-image img')).toBeVisible();
+    // 首页排在最前面的是 5 号，离开时正在读它。
+    expect(shell.reads.slice(before)).toEqual([5, 4].map((number) => `image-${idOf(number)}.txt`));
   });
 });
 

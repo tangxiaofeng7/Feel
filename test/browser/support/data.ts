@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { parseDay } from '../../../src/core/day.ts';
 import { Decimal } from '../../../src/core/decimal.ts';
 import {
@@ -23,6 +24,9 @@ export function asset(number: number, name: string, price: string, purchased: st
     createdAt: new Date(Date.UTC(2026, 0, 1) + created * 1000).toISOString(), ...fields,
   });
 }
+
+/** 一张真实照片的 data URL。 */
+export const photo = `data:image/jpeg;base64,${readFileSync(new URL('photo.jpg', import.meta.url)).toString('base64')}`;
 
 export interface SavedData {
   readonly assets?: readonly Asset[];

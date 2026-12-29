@@ -114,7 +114,7 @@ export function useAssetImage(assetID: string): string | null {
   useLayoutEffect(() => {
     if (name === undefined) return;
     let isCurrent = true;
-    library.image(assetID).then(
+    library.image(assetID, () => isCurrent).then(
       (url) => isCurrent && setImage({ name, url }),
       () => isCurrent && setImage({ name, url: null }),
     );

@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type App } from './support/app.ts';
-import { asset, idOf, store, TYPICAL } from './support/data.ts';
+import { asset, idOf, photo, store, TYPICAL } from './support/data.ts';
 
 // 数据安全：读写失败、文件损坏，以及备份和恢复。
 
 const LIBRARY = 'library.json';
-const photo = `data:image/jpeg;base64,${readFileSync('test/browser/support/photo.jpg').toString('base64')}`;
 
 const exported = async (app: App, button: string): Promise<string> => {
   const count = app.shell.exports.length;
