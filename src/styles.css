@@ -326,6 +326,11 @@ input[type='date']::-webkit-date-and-time-value { flex: 1; margin: 0; text-align
   }
 }
 select { appearance: none; -webkit-appearance: none; text-align-last: right; }
+/* iOS 15 的下拉框只按书写方向对齐。选项的方向决定文字本身的顺序，要保持从左到右。 */
+@supports not (text-align-last: right) {
+  select { direction: rtl; }
+  option { direction: ltr; }
+}
 textarea { width: 100%; resize: vertical; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 0.8; }
 input[type='range'] { width: 100%; min-height: 32px; accent-color: var(--accent-text); }
