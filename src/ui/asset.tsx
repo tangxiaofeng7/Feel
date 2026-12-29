@@ -1,3 +1,5 @@
+import type { RefObject } from 'preact';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useApp, useAssetImage, categoryOf } from '../app/context.ts';
 import { hrefTo } from '../app/router.ts';
 import type { CostBreakdown, TargetProgress } from '../core/cost.ts';
@@ -8,14 +10,37 @@ import { remainingText, statusTitle, unitCostTitle } from '../i18n/titles.ts';
 import { cx } from './basics.tsx';
 import { CategoryIcon, Icon } from './icons.tsx';
 
-/** 物品图片；没有图片时显示分类图标。 */
+const listeners = new WeakMap<Element, (isNear: boolean) => void>();
+/** 全部图片共用一个，才会按显示的先后通知。各用一个时顺序不定，图片会乱序出现。 */
+const nearScreen = new IntersectionObserver((changes) => {
+  for (const { target, isIntersecting } of changes) listeners.get(target)?.(isIntersecting);
+}, { rootMargin: '50% 0px' });
+
+/** 元素在屏幕上，或者离屏幕不到半屏时为 true。 */
+function useIsNearScreen(element: RefObject<Element | null>): boolean {
+  const [isNear, setIsNear] = useState(false);
+  useLayoutEffect(() => {
+    const target = element.current!;
+    listeners.set(target, setIsNear);
+    nearScreen.observe(target);
+    return () => nearScreen.unobserve(target);
+  }, [element]);
+  return isNear;
+}
+
+/** 物品图片；没有图片时显示分类图标。物品可能有几百件，只读屏幕附近的图片，不必等前面的全部读完。 */
 export function AssetImage({ asset, preview }: { asset: Asset; preview?: string | null }) {
   const app = useApp();
-  const saved = useAssetImage(asset.id);
+  const frame = useRef<HTMLSpanElement>(null);
+  const isNear = useIsNearScreen(frame);
+  const saved = useAssetImage(asset.id, isNear && preview === undefined);
   const url = preview === undefined ? saved : preview;
   const category = categoryOf(app, asset.categoryID);
   return (
-    <span class={cx('asset-image', app.state.settings.cardStyle === 'sticker' && 'is-sticker', !url && 'is-blank')}>
+    <span
+      ref={frame}
+      class={cx('asset-image', app.state.settings.cardStyle === 'sticker' && 'is-sticker', !url && 'is-blank')}
+    >
       {url
         ? <img src={url} alt="" draggable={false} />
         : <CategoryIcon symbol={category?.symbol ?? 'box'} color={category?.colorHex ?? '8D99AE'} size={48} />}

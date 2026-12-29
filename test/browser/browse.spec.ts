@@ -197,4 +197,15 @@ test.describe('物品很多时', () => {
     await app.save();
     await expect(app.tiles.filter({ hasText: '新相机' })).toBeInViewport();
   });
+
+  // 手机上把一百多张图片全部读一遍要十几秒。
+  test('只读屏幕附近的图片，从详情返回后不必等前面的读完', async ({ app, shell }) => {
+    await expect(app.tiles.first().locator('img')).toBeVisible();
+    await shell.settled();
+    expect(shell.reads.length, '刚打开时').toBeLessThan(20);
+    const last = await visitLast(app);
+    await expect(last.locator('img')).toBeVisible();
+    await shell.settled();
+    expect(shell.reads.length, '滚动到底部再返回之后').toBeLessThan(40);
+  });
 });

@@ -106,19 +106,20 @@ const calendar: Store<Day> = {
   },
 };
 
-/** 读取物品图片，图片更换后自动重新读取。 */
-export function useAssetImage(assetID: string): string | null {
+/** 读取物品图片，图片更换后自动重新读取。isNeeded 为 false 时先不读，已经读到的保留。 */
+export function useAssetImage(assetID: string, isNeeded = true): string | null {
   const { library, state } = useApp();
   const name = state.images.get(assetID);
   const [image, setImage] = useState<{ name: string; url: string | null } | null>(null);
+  const isRead = image !== null && image.name === name;
   useLayoutEffect(() => {
-    if (name === undefined) return;
+    if (name === undefined || isRead || !isNeeded) return;
     let isCurrent = true;
     library.image(assetID, () => isCurrent).then(
       (url) => isCurrent && setImage({ name, url }),
       () => isCurrent && setImage({ name, url: null }),
     );
     return () => void (isCurrent = false);
-  }, [library, assetID, name]);
-  return name !== undefined && image?.name === name ? image.url : null;
+  }, [library, assetID, name, isRead, isNeeded]);
+  return isRead ? image.url : null;
 }
