@@ -5,7 +5,7 @@
 Feel 是一款个人物品资产与日均成本管理 App，支持安卓、iPhone、iPad 和鸿蒙。录入汽车、手机、电脑、相机等物品后，它会算出总资产、日均成本、单次使用成本，以及离你的目标成本还差多少天或多少次。
 
 - 纯本地：没有账号、服务器、广告、订阅、内购和埋点。安卓与鸿蒙版不申请联网权限，系统会直接阻止它访问网络
-- 一套界面和公式，三个平台各自只有几百行原生代码
+- 一套界面和公式，每个平台的原生代码只有三百到一千行
 - 全部在 Windows 上开发；安卓和 iPhone 安装包在本机几秒内编译完成
 - 简体中文与英文，深色、浅色和跟随系统
 - MIT 协议
@@ -36,8 +36,8 @@ npm run dev
 用浏览器打开 <http://127.0.0.1:5173>。改动源码后刷新页面即可看到效果，数据保存在浏览器里。
 
 ```powershell
-npm test            # 单元测试
-npm run typecheck   # 类型检查
+npm run check          # 类型检查、lint 和单元测试，约半分钟
+npm run test:browser   # 用电脑上已有的 Chrome 或 Edge 测试界面，一两分钟
 ```
 
 只想试用，不想安装任何东西？`npm run standalone` 会生成单个文件 `build/Feel.html`，发给别人后双击即可在 Chrome 或 Edge 中打开。
@@ -56,7 +56,7 @@ npm run typecheck   # 类型检查
 
 安装到已连接的手机：`adb install -r build/Feel.apk`。
 
-> 安装包默认使用本机的安卓调试密钥签名。换一台电脑编译，签名就会不同，新包无法覆盖旧包：请先在 App 里导出备份，再卸载重装。需要固定签名时，设置 `FEEL_KEYSTORE` 和 `FEEL_KEYSTORE_PASSWORD`。
+> 安装包默认使用本机的安卓调试密钥签名。换一台电脑编译，签名就会不同，新包无法覆盖旧包：请先在 App 里导出备份，确认文件已经存好，再卸载重装。需要固定签名时，设置 `FEEL_KEYSTORE` 和 `FEEL_KEYSTORE_PASSWORD`。
 
 `npm run android -- --debug` 会生成可用 `chrome://inspect` 调试的版本。
 
@@ -69,7 +69,7 @@ npm run typecheck   # 类型检查
 3. 从 [theos/sdks](https://github.com/theos/sdks/releases/tag/master-146e41f) 下载 `iPhoneOS16.5.sdk.tar.xz`，解压到项目的 `.sdk/iPhoneOS16.5.sdk`。也可以用环境变量 `IPHONEOS_SDK` 指向已有的目录
 4. 运行 `npm run ios`
 
-工具不在默认位置时，用环境变量 `CLANG` 和 `LD64` 指定。
+Rust 用其他方式安装也可以，只要 `rustc` 能在命令行中运行。工具不在默认位置时，用环境变量 `CLANG` 和 `LD64` 指定。
 
 产物没有签名，需要用 TrollStore、Sideloadly、AltStore 等工具安装。上架 App Store 仍然需要用 Mac 或云端 Mac 上的 Xcode 重新构建和签名。
 
@@ -134,9 +134,12 @@ npm run typecheck   # 类型检查
 
 - **去除背景**只适合纯色或接近纯色的背景，效果不好时可以保留原图。
 - 界面依赖系统自带的浏览器内核。安卓需要 Android System WebView 105 以上，一般会自动更新。
+- 安卓 8 不能读取 HEIC 照片，选用时会提示换一张。
+- 手机内存不足时，安卓可能在拍照或选图期间关闭 Feel，编辑页里还没保存的内容会丢失。
 - 趋势图根据日期回推。估值没有历史记录，过去的点沿用当前估值。
 - 切换币种只改变符号，不换算汇率。
 - 按里程模式只使用当前里程，暂无里程记录。
+- 在浏览器里同时打开多个标签页时，一个标签页保存后，其他标签页要刷新才能继续保存，避免互相覆盖。
 
 ## 目录
 
@@ -149,10 +152,10 @@ src/ui/        通用界面组件
 src/i18n/      中文与英文文案
 native/        安卓、iPhone 和鸿蒙外壳
 tools/         编译脚本
-test/          单元测试
+test/          单元测试、浏览器测试和工程检查
 ```
 
-设计说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+设计说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，出现过的故障和防止它们再次发生的检查见 [docs/REGRESSIONS.md](docs/REGRESSIONS.md)。
 
 ## Roadmap
 
@@ -169,6 +172,9 @@ test/          单元测试
 | [Lucide](https://lucide.dev/) | 图标，只打包用到的 | ISC |
 | [esbuild](https://esbuild.github.io/) | 打包，仅开发时使用 | MIT |
 | [TypeScript](https://www.typescriptlang.org/) | 类型检查，仅开发时使用 | Apache-2.0 |
+| [Oxlint](https://oxc.rs/) | lint，仅开发时使用。支持 TypeScript 7 的类型信息 | MIT |
+| [Playwright](https://playwright.dev/) | 浏览器测试，仅开发时使用 | Apache-2.0 |
+| [axe-core](https://github.com/dequelabs/axe-core) | 无障碍检查，仅开发时使用 | MPL-2.0 |
 
 安装包里只包含前两项。
 
